@@ -318,6 +318,31 @@ class CartUsbReadTest(unittest.TestCase):
             got, want = self.read(1 / 4000, seed)
             self.assertEqual(got, want)
 
+    def test_save_that_never_arrives_stops_without_a_partial_backup(self):
+        import random, time, library
+
+        class SaveLost(LossyChromatic):   # every save-memory line is lost; the OK lines still arrive
+            reading_save = False
+
+            def write(self, data):
+                buf = self.inbuf + data
+                if len(buf) > 16:
+                    self.reading_save = buf[16] == 0x26
+                super().write(data)
+
+            def emit(self, text):
+                if not (self.reading_save and text.startswith('PCSD CDATA')):
+                    super().emit(text)
+
+        rng = random.Random(5)
+        usb = object.__new__(library.UsbTarget)
+        library.Target.__init__(usb)
+        chromatic = SaveLost(rng.randbytes(64 << 10), rng.randbytes(8 << 10), 0, 5)
+        usb.port, usb.seq, usb._buf, usb.deadline = chromatic, 0, b'', 0
+        usb._timeout = lambda seconds: setattr(usb, 'deadline', time.time() + seconds * SCALE)
+        with self.assertRaisesRegex(c.CartError, 'kept losing data'):
+            c.CartUsb(usb).read_save()
+
 
 if __name__ == '__main__':
     unittest.main()
