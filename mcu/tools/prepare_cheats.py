@@ -17,7 +17,7 @@ from pathlib import Path
 HEADER = struct.Struct('<4s7I')
 ENTRY = struct.Struct('<96sIHH')
 PATCH = struct.Struct('<IBBH')
-MAX_ENTRIES = 256
+MAX_ENTRIES = 2048   # firmware CHEAT_MAX_ENTRIES (components/common/cheat_types.h)
 MAX_PATCHES = 512
 GAME_GENIE = re.compile(r'[0-9A-Fa-f]{3}[-+][0-9A-Fa-f]{3}(?:[-+][0-9A-Fa-f]{3})?')
 LIVE_TOGGLE = re.compile(r'(?:turn|switch)(?:\s+\w+){0,3}\s+off|disable|(?:press|hold)\s+(?:select|start|button)', re.I)

@@ -764,7 +764,7 @@ int main(void) {
     const ButtonState_t PhysicalSelect=Button_GetState(kButton_Select);
     assert(PhysicalSelect==kButtonState_Pressed);
     Menu.fnOnButton(kButton_Select,PhysicalSelect,NULL); DrawScreen(&Menu,Screen);
-    assert(Text(Screen,"GAME GENIE") && Text(Screen,"Disable all") && Starts==BeforeCheatStarts);
+    assert(Text(Screen,"GAME GENIE") && Text(Screen,"DISABLE ALL") && Starts==BeforeCheatStarts);
     Menu.fnOnButton(kButton_Down,kButtonState_Pressed,NULL); DrawScreen(&Menu,Screen);
     Menu.fnOnButton(kButton_A,kButtonState_Pressed,NULL); DrawScreen(&Menu,Screen);
     assert(CheatEnabled[1] && Text(Screen,"1 ON - NEXT LAUNCH")); Snapshot("cheats-enabled");
@@ -788,7 +788,7 @@ int main(void) {
     DrawScreen(&Menu,Screen); JobReady=true; DrawScreen(&Menu,Screen);
     Menu.fnOnButton(kButton_Select,kButtonState_Pressed,NULL); DrawScreen(&Menu,Screen);
     assert(AsyncAction==kRomActionCheatsOpen && Text(Screen,"READING CHEATS..."));
-    JobReady=true; DrawScreen(&Menu,Screen); assert(Text(Screen,"Disable all"));
+    JobReady=true; DrawScreen(&Menu,Screen); assert(Text(Screen,"DISABLE ALL"));
     Menu.fnOnButton(kButton_Down,kButtonState_Pressed,NULL); DrawScreen(&Menu,Screen);
     assert(AsyncAction==kRomActionCheatsView && AsyncIndex==1);
     JobReady=true; DrawScreen(&Menu,Screen);

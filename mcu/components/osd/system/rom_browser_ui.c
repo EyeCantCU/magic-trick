@@ -12,6 +12,7 @@ LV_FONT_DECLARE(chromatic_progress);
 #include "lvgl.h"
 #include "genie_lamp.h"
 #include "tab_shared.h"
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -609,7 +610,11 @@ OSD_Result_t RomBrowserUI_Draw(void *Arg) {
             lv_obj_remove_local_style_prop(C.Rows[I],LV_STYLE_TEXT_FONT,0);
             lv_obj_set_style_anim_speed(C.Rows[I],20,0);
             lv_label_set_long_mode(C.Rows[I],Selected?LV_LABEL_LONG_SCROLL_CIRCULAR:LV_LABEL_LONG_DOT);
-            if(strcmp(lv_label_get_text(C.Rows[I]),C.Cheats.Rows[I].Name)) lv_label_set_text(C.Rows[I],C.Cheats.Rows[I].Name);
+            /* Names in capitals: the menu font's lowercase is hard to read at this size. */
+            char Upper[CHEAT_NAME_SIZE]; size_t N=0;
+            for(;N+1<sizeof(Upper) && C.Cheats.Rows[I].Name[N];++N) Upper[N]=(char)toupper((unsigned char)C.Cheats.Rows[I].Name[N]);
+            Upper[N]='\0';
+            if(strcmp(lv_label_get_text(C.Rows[I]),Upper)) lv_label_set_text(C.Rows[I],Upper);
             lv_obj_set_pos(C.Arrows[I],101,6+I*22); lv_obj_set_width(C.Arrows[I],26);
             lv_label_set_text_static(C.Arrows[I],C.Cheats.First+I==0?"ALL":C.Cheats.Rows[I].Enabled?"ON":"OFF");
             lv_obj_set_style_text_color(C.Rows[I],Selected?lv_color_black():lv_color_white(),0);

@@ -7,7 +7,8 @@
 #include "cheats.h"
 #include "sd_card.h"
 #include "nvs.h"
-static uint8_t ROM[32768], Blob[48], Pending[48];
+static uint8_t ROM[32768], Blob[272], Pending[272];
+static size_t BlobSize, PendingSize;
 static bool Stored, NvsFail, Mounted, UnmountFail;
 static unsigned Writes;
 static sdmmc_card_t Card;
@@ -15,9 +16,9 @@ static void Put(uint8_t *P,uint32_t V) { for(unsigned I=0;I<4;++I) P[I]=V>>(I*8)
 esp_err_t SDCard_Mount(sdmmc_card_t **Out) { assert(!Mounted); Mounted=true; *Out=&Card; return ESP_OK; }
 esp_err_t SDCard_Unmount(sdmmc_card_t *C) { assert(Mounted && C==&Card); Mounted=false; return UnmountFail?ESP_FAIL:ESP_OK; }
 esp_err_t nvs_open(const char *N,nvs_open_mode_t M,nvs_handle_t *H) { assert(!strcmp(N,"cheats")); *H=1; return ESP_OK; }
-esp_err_t nvs_get_blob(nvs_handle_t H,const char *Key,void *B,size_t *Size) { assert(H==1 && Key[0]=='c' && *Size>=48); if(!Stored) return ESP_ERR_NVS_NOT_FOUND; memcpy(B,Blob,48); *Size=48; return ESP_OK; }
-esp_err_t nvs_set_blob(nvs_handle_t H,const char *Key,const void *B,size_t Size) { assert(H==1 && Key[0]=='c' && Size==48 && !Mounted); memcpy(Pending,B,48); return ESP_OK; }
-esp_err_t nvs_commit(nvs_handle_t H) { assert(H==1); if(NvsFail) return ESP_FAIL; memcpy(Blob,Pending,48); Stored=true; ++Writes; return ESP_OK; }
+esp_err_t nvs_get_blob(nvs_handle_t H,const char *Key,void *B,size_t *Size) { assert(H==1 && Key[0]=='c' && *Size>=272); if(!Stored) return ESP_ERR_NVS_NOT_FOUND; memcpy(B,Blob,BlobSize); *Size=BlobSize; return ESP_OK; }
+esp_err_t nvs_set_blob(nvs_handle_t H,const char *Key,const void *B,size_t Size) { assert(H==1 && Key[0]=='c' && Size==272 && !Mounted); memcpy(Pending,B,Size); PendingSize=Size; return ESP_OK; }
+esp_err_t nvs_commit(nvs_handle_t H) { assert(H==1); if(NvsFail) return ESP_FAIL; memcpy(Blob,Pending,PendingSize); BlobSize=PendingSize; Stored=true; ++Writes; return ESP_OK; }
 void nvs_close(nvs_handle_t H) { assert(H==1); }
 static const char *Rom=CHEAT_ROM_ROOT "Game.gb", *Pack=CHEAT_PACK_ROOT "Game.gb.cmc";
 static void Write(const char *Path,const void *Data,size_t N) { FILE *F=fopen(Path,"wb"); assert(F && fwrite(Data,1,N,F)==N && !fclose(F)); }
@@ -58,7 +59,14 @@ int main(void) {
     assert(Cheats_Menu(kCheatDisableAll,NULL,0,&V)==ESP_OK && V.Enabled==0);
     unsigned Prior=Writes; assert(Cheats_Menu(kCheatDisableAll,NULL,0,&V)==ESP_OK && Writes==Prior);
     assert(Cheats_Menu(kCheatToggle,NULL,1,&V)==ESP_OK);
-    Blob[44]^=1; assert(Cheats_Prepare(Rom,F,&P)==ESP_ERR_INVALID_CRC && !P.Count); Blob[44]^=1;
+    Blob[268]^=1; assert(Cheats_Prepare(Rom,F,&P)==ESP_ERR_INVALID_CRC && !P.Count); Blob[268]^=1;
+    /* A selection saved by older firmware (CMS1: 48 bytes, 256 bits) still applies. */
+    { uint8_t Saved[272]; size_t SavedSize=BlobSize; memcpy(Saved,Blob,sizeof(Saved));
+      uint8_t Old[48]; memcpy(Old,"CMS1",4); memcpy(Old+4,Blob+4,8); memcpy(Old+12,Blob+12,32); Put(Old+44,Cheats_CRC32(0,Old,44));
+      memcpy(Blob,Old,48); BlobSize=48;
+      assert(Cheats_Prepare(Rom,F,&P)==ESP_OK && P.Count==1); Cheats_Free(&P);
+      Old[44]^=1; memcpy(Blob,Old,48); assert(Cheats_Prepare(Rom,F,&P)==ESP_ERR_INVALID_CRC && !P.Count);
+      memcpy(Blob,Saved,sizeof(Saved)); BlobSize=SavedSize; }
     assert(!fclose(F)); ROM[0x200]=99; Write(Rom,ROM,sizeof(ROM)); F=fopen(Rom,"rb"); assert(F);
     assert(Cheats_Prepare(Rom,F,&P)==ESP_ERR_INVALID_CRC && !P.Count); assert(!fclose(F));
     assert(Cheats_Menu(kCheatOpen,Rom,0,&V)==ESP_ERR_INVALID_CRC);
