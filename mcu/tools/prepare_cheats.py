@@ -187,12 +187,32 @@ def parse_cht(path):
             entries.setdefault(int(m[1]), {})[m[2]] = m[3].replace('\\"', '"')
     return [e for _, e in sorted(entries.items()) if 'desc' in e and 'code' in e]
 
+LANGUAGES = re.compile(r'[A-Z][a-z](?:[,+]\s*[A-Z][a-z])*')   # No-Intro language tags: (En), (En,Fr,De)
+REGIONS = {'usa', 'japan', 'europe', 'world', 'korea', 'asia', 'australia', 'brazil', 'canada', 'china', 'france',
+           'germany', 'italy', 'spain', 'sweden', 'netherlands', 'uk', 'hong kong', 'taiwan', 'scandinavia'}
+
+def tag_groups(name):
+    name = re.sub(r'\s*\(Game Genie\)$', '', name, flags=re.I)
+    return [g for g in re.findall(r'\(([^)]*)\)', name)
+            if g.casefold() not in ('sgb enhanced', 'gb compatible', 'rumble version') and not LANGUAGES.fullmatch(g.strip())]
+
+def loose_identity(name):
+    """Title + non-region tags, and the set of regions: a cheat file named for (USA, Japan) also
+    fits the (USA) dump of the same game (older and newer No-Intro names differ in region lists)."""
+    title = re.sub(r'\([^)]*\)', '', name).strip()
+    title = ''.join(c for c in unicodedata.normalize('NFKD', title).casefold() if c.isalnum())
+    regions, other = set(), []
+    for g in tag_groups(name):
+        parts = [x.strip().casefold() for x in g.split(',')]
+        if all(x in REGIONS for x in parts): regions.update(parts)
+        else: other.append(''.join(sorted(parts)))
+    return (title, tuple(sorted(other))), regions
+
 def identity(name):
     """Punctuation-insensitive exact title + exact region/revision tags only.
-    Device labels are removed; revision/beta/sample distinctions are preserved.
+    Device and language labels are removed; revision/beta/sample distinctions are preserved.
     """
-    name = re.sub(r'\s*\(Game Genie\)$', '', name, flags=re.I)
-    groups = [g for g in re.findall(r'\(([^)]*)\)', name) if g.casefold() not in ('sgb enhanced', 'gb compatible', 'rumble version')]
+    groups = tag_groups(name)
     title = re.sub(r'\([^)]*\)', '', name).strip()
     title = ''.join(c for c in unicodedata.normalize('NFKD', title).casefold() if c.isalnum())
     tags = tuple(sorted(''.join(sorted(x.strip().casefold() for x in g.split(','))) for g in groups))
@@ -214,11 +234,19 @@ def encode(rom, entries, gamegear=False, nes=False):
     return HEADER.pack(b'CMCH', 3 if nes else 2 if gamegear else 1, len(rom), zlib.crc32(rom), len(entries), len(body)//PATCH.size, zlib.crc32(payload), 0) + payload
 
 def prepare(rom_root, database, output):
-    index = {}
+    index, loose = {}, {}
     for system, directory in [('GB', 'Nintendo - Game Boy'), ('GBC', 'Nintendo - Game Boy Color'), ('GG', 'Sega - Game Gear'),
                               ('NES', 'Nintendo - Nintendo Entertainment System')]:
-        for path in sorted((database/'cht'/directory).glob('* (Game Genie).cht')):
+        # NES: most Game Genie codes are in the plain "<game> (<region>).cht" files, mixed with RAM
+        # codes (rejected per option below); Action Replay and rumble files hold no Game Genie codes.
+        pattern = '*.cht' if system == 'NES' else '* (Game Genie).cht'
+        for path in sorted((database/'cht'/directory).glob(pattern)):
+            if re.search(r'\((?:Action Replay|Rumbles)\)', path.stem, re.I):
+                continue
             index.setdefault((system, identity(path.stem)), []).append(path)
+            if system == 'NES':
+                key, regions = loose_identity(path.stem)
+                loose.setdefault((system, key), []).append((regions, path))
     report = {'matched_games': [], 'unmatched_games': [], 'rejected': [], 'pack_count': 0, 'cheat_count': 0}
     for path in sorted(rom_root.rglob('*')):
         if not path.is_file() or path.suffix.lower() not in ('.gb', '.gbc', '.gg', '.nes') or path.name.startswith('.'):
@@ -227,6 +255,9 @@ def prepare(rom_root, database, output):
         if relative.parts[0] not in ('GB', 'GBC', 'GG', 'NES') or path.name.startswith('[BIOS]'):
             continue
         sources = index.get((relative.parts[0], identity(path.stem)), [])
+        if not sources and relative.parts[0] == 'NES':
+            key, regions = loose_identity(path.stem)
+            sources = [p for r, p in loose.get(('NES', key), []) if r & regions]
         if not sources:
             report['unmatched_games'].append(str(relative)); continue
         rom = path.read_bytes()

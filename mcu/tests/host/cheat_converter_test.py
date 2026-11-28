@@ -66,6 +66,28 @@ class Cheats(unittest.TestCase):
         blob=m.encode(rom,[('Lives',m.nes_codes(rom,'SXIOPO'))],nes=True)
         self.assertEqual(m.HEADER.unpack_from(blob)[1],3)
 
+    def test_nes_sources_and_regions(self):
+        # Language tags don't block an exact match; region lists may differ between database and dump.
+        self.assertEqual(m.identity('1942 (Japan, USA) (En)'),m.identity('1942 (USA, Japan) (Game Genie)'))
+        self.assertEqual(m.loose_identity('8 Eyes (USA)')[0],m.loose_identity('8 Eyes (USA, Japan) (Game Genie)')[0])
+        self.assertNotEqual(m.loose_identity('Game (USA) (Rev 1)')[0],m.loose_identity('Game (USA)')[0])
+        prg=bytearray([0xEA])*32768
+        rom=b'NES\x1a'+bytes([2,1,0,0])+bytes(8)+bytes(prg)+bytes(8192)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); roms=root/'roms'; db=root/'db'; out=root/'out'
+            (roms/'NES').mkdir(parents=True); d=db/'cht/Nintendo - Nintendo Entertainment System'; d.mkdir(parents=True)
+            for n in ['Plain (USA).nes','Wide (USA).nes','Other (Europe).nes','Revised (USA) (Rev 1).nes']: (roms/'NES'/n).write_bytes(rom)
+            # Plain file (no "(Game Genie)"): Game Genie options kept, RAM codes rejected.
+            (d/'Plain (USA).cht').write_text('cheat0_desc = "Lives"\ncheat0_code = "SXIOPO"\ncheat1_desc = "Score"\ncheat1_code = "0025:63"\n')
+            (d/'Plain (USA) (Action Replay).cht').write_text('cheat0_desc = "AR"\ncheat0_code = "SXIOPE"\n')
+            (d/'Wide (USA, Japan) (Game Genie).cht').write_text('cheat0_desc = "Lives"\ncheat0_code = "SXIOPO"\n')
+            (d/'Other (USA).cht').write_text('cheat0_desc = "Lives"\ncheat0_code = "SXIOPO"\n')
+            (d/'Revised (USA).cht').write_text('cheat0_desc = "Lives"\ncheat0_code = "SXIOPO"\n')
+            report=m.prepare(roms,db,out)
+            self.assertEqual(sorted(g['game'] for g in report['matched_games']),['NES/Plain (USA).nes','NES/Wide (USA).nes'])
+            self.assertEqual(report['cheat_count'],2)
+            self.assertEqual(sorted(report['unmatched_games']),['NES/Other (Europe).nes','NES/Revised (USA) (Rev 1).nes'])
+
     def test_gamegear_runtime(self):
         rom=bytearray(65536);rom[0x7ff0:0x7ff8]=b'TMR SEGA';rom[0x7fff]=0x60
         rom[0xa17]=0xc8
