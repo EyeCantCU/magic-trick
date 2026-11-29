@@ -8,7 +8,7 @@ APP = Path(__file__).resolve().parent.parent / 'app.py'
 
 def literal_patterns():
     """Every pattern in a filetypes=[...] list written out in app.py."""
-    for node in ast.walk(ast.parse(APP.read_text())):
+    for node in ast.walk(ast.parse(APP.read_text(encoding='utf-8'))):
         if isinstance(node, ast.keyword) and node.arg == 'filetypes' and isinstance(node.value, ast.List):
             for item in node.value.elts:
                 yield from ast.literal_eval(item)[1].split()
