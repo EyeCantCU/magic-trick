@@ -100,12 +100,28 @@ def load_pixel_font(path):
         return False
 
 
+def mac_safe_pattern(pattern):
+    """A file-type pattern the macOS picker can't crash on. The bundled Tk 8.6.16 turns each pattern into a file
+    extension and aborts the whole app when macOS has no type for it, e.g. 'mcu-backup.bin' (issue #13). Keep '*'
+    and '*.ext' with a one-part extension; anything else becomes '*.' + its last extension, or '*'."""
+    ext = pattern.lstrip('*.')
+    if not ext:
+        return '*'
+    if pattern.startswith('*.') and '.' not in ext and '*' not in ext:
+        return pattern
+    last = pattern.rsplit('.', 1)[-1] if '.' in pattern else ''
+    return '*.' + last if last and '*' not in last else '*'
+
+
 def _picker_text(options):
     """Older macOS file and folder pickers don't show their title, newer ones do: give macOS the text as the
     panel's message only, so it shows exactly once (otherwise the SD card picker that follows the games picker
     looks like the same one reopening, or the text appears twice)."""
     if sys.platform == 'darwin' and options.get('title'):
         options['message'] = options.pop('title')
+    if sys.platform == 'darwin' and options.get('filetypes'):
+        options['filetypes'] = [(name, ' '.join(mac_safe_pattern(p) for p in patterns.split()))
+                                for name, patterns in options['filetypes']]
     return options
 
 
@@ -697,7 +713,7 @@ class App:
         a USB serial port, because the FPGA (which provides it) is repaired first."""
         chosen = ask_open_filename(
             title='Choose mcu-backup.bin from your FIRST Magic Trick install',
-            filetypes=[('MCU backup', 'mcu-backup.bin'), ('All files', '*')])
+            filetypes=[('MCU backup', '*.bin'), ('All files', '*')])
         if not chosen:
             return
         try:
