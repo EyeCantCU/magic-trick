@@ -380,7 +380,30 @@ class UsbTarget(Target):
     def _exchange(self, payload, seconds=60):
         self._timeout(seconds); self._send(payload); self._ok()
 
+    def _check_card(self):
+        """Before the first SD card command, ask whether the Chromatic could open its card. Without this a missing
+        card ends the session with a bare "ESP_ERR_NOT_FOUND op=2" (issue #12). Cart work needs no card, so this
+        isn't done when the session starts."""
+        if getattr(self, '_card_ok', False):
+            return
+        self._timeout(30)
+        self._send(b'\x01')
+        status = self._record()
+        self._ok()
+        m = re.fullmatch(r'STATUS present=([01]) error=(\S+)', status)
+        if not m:
+            raise UsbError('unexpected card status %r' % status)
+        if m.group(1) != '1':
+            if m.group(2) == 'ESP_ERR_NOT_FOUND':
+                raise ValueError('The Chromatic can\'t find its SD card. Push the card all the way into its slot '
+                                 '(or try another card), switch the Chromatic off and on, and try again.')
+            raise ValueError('The Chromatic found its SD card but can\'t open it (%s). The card must be formatted '
+                             'FAT32 (MBR). Check it in a card reader, then switch the Chromatic off and on and try '
+                             'again.' % m.group(2))
+        self._card_ok = True
+
     def _list(self, rel):
+        self._check_card()
         # Any failed command ends the device's whole session, so never ask for a folder that isn't there.
         if rel:
             parent, name = rel.rsplit('/', 1) if '/' in rel else ('', rel)
@@ -401,6 +424,7 @@ class UsbTarget(Target):
                 raise UsbError('unexpected listing reply %r' % rec)
 
     def mkdir(self, rel):
+        self._check_card()
         self._exchange(b'\x04/' + rel.encode())
 
     def put(self, rel, data, replace=False):

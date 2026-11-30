@@ -348,5 +348,67 @@ class Wifi(unittest.TestCase):
         self.assertIn('CHROMAGIC/BACKUPS/GB/mine.gb', FakeChromatic.files)
 
 
+
+
+class FakeUsbChromatic:
+    """Answers the installer's USB session frames like pc_sd.c: op 1 = card status, op 2 = folder listing."""
+    def __init__(self, present, error='ESP_OK'):
+        self.present, self.error, self.sent, self.out, self.inbuf = present, error, [], bytearray(), b''
+
+    def write(self, data):
+        self.inbuf += data
+        while len(self.inbuf) >= 16 and len(self.inbuf) >= 16 + int.from_bytes(self.inbuf[8:12], 'little'):
+            size = int.from_bytes(self.inbuf[8:12], 'little')
+            seq, payload = int.from_bytes(self.inbuf[4:8], 'little'), self.inbuf[16:16 + size]
+            self.inbuf = self.inbuf[16 + size:]
+            self.sent.append(payload)
+            op = payload[0]
+            if op == 1:
+                self.out += b'PCSD STATUS present=%d error=%s\n' % (self.present, self.error.encode())
+            elif op != 0 and not self.present:   # the real device: "if (Mount != ESP_OK) return Mount;"
+                self.out += b'PCSD FAIL error=%s op=%d errno=0\n' % (self.error.encode(), op)
+                continue
+            elif op == 2:
+                self.out += b'PCSD ENTRY {"name":"GB","directory":true,"size":0}\n'
+            self.out += b'PCSD OK seq=%d\n' % seq
+
+    def flush(self):
+        pass
+
+    def read(self, n):
+        data = bytes(self.out[:n]); del self.out[:len(data)]
+        return data
+
+
+class UsbCardCheckTest(unittest.TestCase):
+    def target(self, chromatic):
+        import time
+        usb = object.__new__(library.UsbTarget)
+        library.Target.__init__(usb)
+        usb.port, usb.seq, usb._buf, usb.deadline = chromatic, 0, b'', 0
+        usb._timeout = lambda seconds: setattr(usb, 'deadline', time.time() + 2)
+        return usb
+
+    def test_no_card_says_so(self):   # issue #12: was "USB transfer failed: ESP_ERR_NOT_FOUND op=2 errno=0"
+        chromatic = FakeUsbChromatic(0, 'ESP_ERR_NOT_FOUND')
+        with self.assertRaises(ValueError) as caught:
+            self.target(chromatic).list('')
+        self.assertIn("can't find its SD card", str(caught.exception))
+        self.assertEqual([p[0] for p in chromatic.sent], [1])   # nothing that would end the session
+
+    def test_unreadable_card_says_fat32(self):
+        with self.assertRaises(ValueError) as caught:
+            self.target(FakeUsbChromatic(0, 'ESP_FAIL')).mkdir('GB')
+        self.assertIn('FAT32', str(caught.exception))
+        self.assertIn('ESP_FAIL', str(caught.exception))
+
+    def test_card_present_is_checked_once(self):
+        chromatic = FakeUsbChromatic(1)
+        usb = self.target(chromatic)
+        self.assertEqual(usb.list(''), [('GB', True, 0)])
+        usb.mkdir('GB/NEW')
+        self.assertEqual([p[0] for p in chromatic.sent], [1, 2, 4])
+
+
 if __name__ == '__main__':
     unittest.main()
