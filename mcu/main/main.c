@@ -47,6 +47,8 @@
 #include "screen_transit_ctl.h"
 #include "lynx_stretch.h"
 #include "startup_mode.h"
+#include "game_list_mode.h"
+#include "custom_palettes.h"
 #include "mutex.h"
 #include "sd_card.h"
 #include "serial_num.h"
@@ -227,6 +229,7 @@ static void persist_storage_init(void)
         [kSettingKey_ScreenTransitCtl] = ScreenTransitCtl_ApplySetting,
         [kSettingKey_LynxStretch]      = LynxStretch_ApplySetting,
         [kSettingKey_StartUp]          = StartUp_ApplySetting,
+        [kSettingKey_GameList]         = GameList_ApplySetting,
         [kSettingKey_DPadCtl]          = DPadCtl_ApplySetting,
         [kSettingKey_LowBattIconCtl]   = LowBattIconCtl_ApplySetting,
         [kSettingKey_PaletteStyleID]   = Style_ApplySetting,
@@ -427,12 +430,23 @@ void app_main(void)
     ESP_LOGI(TAG, "Display LVGL animation");
     lv_obj_t *scr = lv_disp_get_scr_act(disp);
 
+    /* Custom Game Boy palettes (.pal files in CHROMAGIC/PALETTES) before the palette menu is built. */
+    {
+        sdmmc_card_t *pPalCard = NULL;
+        if (SDCard_MountPhysical(&pPalCard) == ESP_OK)
+        {
+            const unsigned Palettes = CustomPal_LoadDir(CUSTOM_PALETTE_DIR);
+            (void)SDCard_Unmount(pPalCard);
+            if (Palettes) printf("CUSTOM_PALETTES count=%u\n", Palettes);
+        }
+    }
     OSD_Initialize();
     OSD_Default_Init(scr);
 #ifdef CONFIG_CHROMAGIC_WIFI_FILES
     WifiFiles_Init();
 #endif
     register_update_callbacks();
+    Style_ReapplySaved();
 
     Gfx_Start(scr);
 

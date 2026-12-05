@@ -28,6 +28,10 @@ enum {
     kCustomPaletteObjSel = 63, // Sprite selection bit
 };
 
+/* Built-in palettes, then custom ones from CHROMAGIC/PALETTES (custom_palettes.h). */
+enum { kStyle_MaxPalettes = kNumPalettes + 16 };
+unsigned Style_Count(void);
+
 OSD_Result_t Style_Draw(void* arg);
 void Style_Update(const StyleID_t NewID);
 OSD_Result_t Style_OnButton(const Button_t Button, const ButtonState_t State, void* arg);
@@ -41,3 +45,5 @@ void Style_CycleFromHotkey(bool upPressed);
 void Style_SetHKPalette(const uint64_t bootPalette);
 bool Style_IsInitialized(void);
 void Style_Initialize(void);
+/* After custom palettes load: apply a saved custom palette the boot-time init had to skip. */
+void Style_ReapplySaved(void);

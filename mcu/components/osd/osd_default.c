@@ -20,7 +20,9 @@
 #include "display/low_batt_icon_ctl.h"
 #include "display/screen_transit_ctl.h"
 #include "display/lynx_stretch.h"
+#include "palette/custom_palettes.h"
 #include "system/startup_mode.h"
+#include "system/game_list_mode.h"
 #include "system/silent.h"
 #include "system/player_num.h"
 #include "system/serial_num.h"
@@ -346,8 +348,8 @@ static void CreateMenuPalette(lv_obj_t *const pScreen)
     };
     Tab_Palette.Accent = lv_color_make(0x92, 0x4E, 0xD7);  // Unused in actual selection
 
-    static TabItem_t PaletteOpts[kNumPalettes];
-    const char *PaletteStyleNames[kNumPalettes] = {
+    static TabItem_t PaletteOpts[kStyle_MaxPalettes];
+    const char *PaletteStyleNames[kStyle_MaxPalettes] = {
         [kPalette_Default]   = "DEFAULT",
         [kPalette_Brown]     = "BROWN",          // Up
         [kPalette_Blue]      = "BLUE",           // Left
@@ -365,7 +367,11 @@ static void CreateMenuPalette(lv_obj_t *const pScreen)
         [kPalette_DMG2]      = "DMG2: GAMEBOY"   // Left + A + B
     };
 
-    for (StyleID_t ID = 0; ID < kNumPalettes; ID++)
+    /* Custom palettes from CHROMAGIC/PALETTES (read at power-on) follow the built-in ones. */
+    for (unsigned Custom = 0; Custom < CustomPal_Count() && kNumPalettes + Custom < kStyle_MaxPalettes; ++Custom)
+        PaletteStyleNames[kNumPalettes + Custom] = CustomPal_Name(Custom);
+
+    for (StyleID_t ID = 0; ID < Style_Count(); ID++)
     {
         PaletteOpts[ID] = (TabItem_t){
             .Widget = {
@@ -557,6 +563,16 @@ static void CreateMenuSystem(lv_obj_t *const pScreen)
         },
     };
     if (Tab_AddItem(pList, &StartUp, pScreen) != kOSD_Result_Ok) return;
+
+    static TabItem_t GameList = {
+        .Widget = {
+            .Name = "GAME LIST",
+            .fnDraw = GameList_Draw,
+            .fnOnButton = GameList_OnButton,
+            .fnOnTransition = GameList_OnTransition,
+        },
+    };
+    if (Tab_AddItem(pList, &GameList, pScreen) != kOSD_Result_Ok) return;
 
     if (SerialNum_IsPresent())
     {

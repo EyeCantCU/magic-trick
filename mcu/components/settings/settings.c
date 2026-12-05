@@ -25,6 +25,7 @@ static const char* NVS_KeyStr[kNumSettingKeys] = {
     [kSettingKey_GBCColorTemp]     = "gbc-ctemp",   /* same key as ModRetro's firmware */
     [kSettingKey_LynxStretch]      = "lynx-stretch",
     [kSettingKey_StartUp]          = "startup",
+    [kSettingKey_GameList]         = "game-list",
 };
 
 const SettingValue_t DefaultSettings[kNumSettingKeys] = {
@@ -81,6 +82,10 @@ const SettingValue_t DefaultSettings[kNumSettingKeys] = {
         .U8 = 0,
     },
     [kSettingKey_StartUp] = {   /* 0 = resume the last game */
+        .eType = kSettingDataType_U8,
+        .U8 = 0,
+    },
+    [kSettingKey_GameList] = {  /* 0 = covers, 1 = list only */
         .eType = kSettingDataType_U8,
         .U8 = 0,
     },

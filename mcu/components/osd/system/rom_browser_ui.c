@@ -6,6 +6,7 @@
 LV_FONT_DECLARE(chromatic_banner);
 LV_FONT_DECLARE(chromatic_progress);
 #include "pc_backup_mode.h"
+#include "game_list_mode.h"
 #include "wifi_files_ui.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -459,6 +460,8 @@ static void TickSelection(uint64_t Time) {
      * keeps it open; A explicitly accepts the displayed game for preview. */
     if (C.Scroll.Direction && C.Scroll.Rate && !Directory(C.Selected))
         C.ListPinned = true;
+    /* GAME LIST: LIST ONLY keeps the list up in game folders; no cover or clip is shown. */
+    if (GameList_IsListOnly()) C.ListPinned = true;
     const uint8_t Opacity = C.ListPinned ? LV_OPA_COVER : 0;
     if (Opacity != C.ListOpacity) {
         /* Give the unobscured cover its full dwell after the list disappears. */
@@ -478,6 +481,10 @@ static void TickSelection(uint64_t Time) {
     }
     /* Queue immediately for taps, initial selection and release. The worker
      * still performs all SD access off the UI task; fast repeats request none. */
+    if (!C.ArtRequested && !FastScrolling && !Directory(C.Selected) && GameList_IsListOnly()) {
+        /* List only: no cover, clip or cheat lamp is drawn, so none is read from the SD card. */
+        C.ArtRequested = true; C.ArtResolved = true; C.ArtValid = false;
+    }
     if (!C.ArtRequested && !FastScrolling && !Directory(C.Selected)) {
         char Path[320];
         C.ArtRequested = true;
@@ -751,7 +758,7 @@ OSD_Result_t RomBrowserUI_Draw(void *Arg) {
         Hide(C.Placeholder, Overlay || C.Fast || C.ArtValid ||
             (!Directory(C.Selected) && !C.ArtResolved));
         lv_label_set_text_static(C.Placeholder, Directory(C.Selected) ? "FOLDER" : "NO COVER");
-        lv_label_set_text_static(C.Hint,Game ? "A:PREVIEW B:BACK" : Picker ? (C.SystemFocus?"UP/DN:CHOOSE A:OPEN":"<>:TABS A:CHOOSE") : AtRoot()?"A:OPEN":"A:OPEN B:BACK");
+        lv_label_set_text_static(C.Hint,Game ? (GameList_IsListOnly() ? "A:PLAY B:BACK" : "A:PREVIEW B:BACK") : Picker ? (C.SystemFocus?"UP/DN:CHOOSE A:OPEN":"<>:TABS A:CHOOSE") : AtRoot()?"A:OPEN":"A:OPEN B:BACK");
         lv_label_set_text_fmt(C.Position, "%u/%u", (unsigned)C.Selected + 1, (unsigned)C.Count);
     } else {
         for (size_t I = 0; I < kVisibleRows; ++I) Hide(C.Rows[I], true);
@@ -808,7 +815,7 @@ OSD_Result_t RomBrowserUI_OnButton(Button_t Button, ButtonState_t State, void *A
         }
         return kOSD_Result_Ok;
     }
-    if(C.State==kSelecting && Button==kButton_Select && !C.ListPinned && C.Count && !Directory(C.Selected) && C.Source.Cheats) {
+    if(C.State==kSelecting && Button==kButton_Select && (!C.ListPinned || GameList_IsListOnly()) && C.Count && !Directory(C.Selected) && C.Source.Cheats) {
         BeginCheats(kRomActionCheatsOpen,C.Selected); return kOSD_Result_Ok;
     }
     size_t Systems[kSystems];
@@ -843,7 +850,8 @@ OSD_Result_t RomBrowserUI_OnButton(Button_t Button, ButtonState_t State, void *A
             C.Pressed |= Button == kButton_Up ? kScrollUp : kScrollDown;
         else if (Button == kButton_A) {
             /* Selection advances only in Draw. A freezes the last displayed item. */
-            const bool Preview = C.ListPinned && !Directory(C.Selected);
+            /* With covers, A on the open list first shows the game's cover; list only starts it. */
+            const bool Preview = C.ListPinned && !Directory(C.Selected) && !GameList_IsListOnly();
             ResetScroll();
             if (Preview) {
                 C.CoverAt=Now(); C.RenderValid=false;

@@ -257,6 +257,10 @@ add_executable(pc_connect_proto_test pc_connect_proto_test.c "${FW_ROOT}/main/pc
 target_include_directories(pc_connect_proto_test PRIVATE "${FW_ROOT}/main")
 add_test(NAME pc_connect_protocol COMMAND pc_connect_proto_test)
 
+add_executable(custom_palette_test custom_palette_test.c "${FW_ROOT}/components/osd/palette/custom_palettes.c")
+target_include_directories(custom_palette_test PRIVATE "${FW_ROOT}/components/osd/palette")
+add_test(NAME custom_palettes COMMAND custom_palette_test)
+
 add_executable(nes_rom_test nes_rom_test.c)
 add_test(NAME nes_rom_header COMMAND nes_rom_test)
 target_link_libraries(nes_rom_test PRIVATE lvgl_host m)

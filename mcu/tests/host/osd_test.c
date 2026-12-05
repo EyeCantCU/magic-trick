@@ -32,6 +32,8 @@ static uint64_t ClockMs;
 static bool MenuVisible = true;
 int64_t esp_timer_get_time(void) { return (int64_t)ClockMs * 1000; }
 bool OSD_IsVisible(void) { return MenuVisible; }
+static bool TestListOnly;   /* GAME LIST setting (game_list_mode.c isn't linked here) */
+bool GameList_IsListOnly(void) { return TestListOnly; }
 static const char *Names[] = {"Bomberman.gb", "Kirby.gb", "Links_Awakening_DX_An_Extra_Long_Backup_Name.gbc", "Mario.gb", "Pokemon_Crystal.gbc", "Pokemon_Gold.gbc", "Zelda_An_Extra_Long_Backup_Filename_For_Scrolling.gbc"};
 static size_t Count = 7;
 static int Opens, Closes, Starts;
@@ -794,6 +796,25 @@ int main(void) {
     JobReady=true; DrawScreen(&Menu,Screen);
     Menu.fnOnButton(kButton_B,kButtonState_Pressed,NULL); DrawScreen(&Menu,Screen);
     Menu.fnOnTransition(NULL);
+    /* GAME LIST: LIST ONLY. The list is up without scrolling, no cover or clip is read,
+     * Select opens cheats from the list and A starts the game straight away. */
+    TestListOnly=true;
+    { const unsigned BeforeListOnlyArt=ArtRequests;
+      DrawScreen(&Menu,Screen); JobReady=true; DrawScreen(&Menu,Screen);
+      ClockMs+=3000; DrawScreen(&Menu,Screen);
+      lv_obj_t *OnlyList=OverlayList(Screen); assert(OnlyList && lv_obj_is_visible(OnlyList));
+      assert(Text(Screen,"A:PLAY B:BACK") && ArtRequests==BeforeListOnlyArt && !VideoRequested);
+      Snapshot("backups-list-only");
+      Menu.fnOnButton(kButton_Select,kButtonState_Pressed,NULL); DrawScreen(&Menu,Screen);
+      assert(AsyncAction==kRomActionCheatsOpen);
+      JobReady=true; DrawScreen(&Menu,Screen);
+      Menu.fnOnButton(kButton_B,kButtonState_Pressed,NULL); DrawScreen(&Menu,Screen);
+      Menu.fnOnButton(kButton_Down,kButtonState_Pressed,NULL); DrawScreen(&Menu,Screen);
+      assert(lv_obj_is_visible(OverlayList(Screen)) && ArtRequests==BeforeListOnlyArt);
+      Menu.fnOnButton(kButton_A,kButtonState_Pressed,NULL);
+      assert(AsyncAction==kRomActionStart); /* no preview step */
+      JobReady=true; DrawScreen(&Menu,Screen); }
+    Menu.fnOnTransition(NULL); TestListOnly=false;
     lv_mem_monitor_t BeforeCycles, AfterCycles;
     lv_mem_monitor(&BeforeCycles);
     for (unsigned Cycle=0; Cycle<100; ++Cycle) {

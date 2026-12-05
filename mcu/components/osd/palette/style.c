@@ -1,5 +1,6 @@
 #include "style.h"
 #include "palette.h"
+#include "custom_palettes.h"
 
 #include "esp_log.h"
 #include "osd_shared.h"
@@ -66,13 +67,40 @@ typedef struct PaletteCtl {
     bool Initialized;
     bool TableCbAdded;
     bool HotKeyUsedAtBoot;
+    /* The table shows 16 palettes (8 rows x 2 columns); with custom palettes there are pages. */
+    const char *Names[kStyle_MaxPalettes];
+    lv_obj_t *pTable;
+    unsigned Page;
 } PaletteCtl_t;
+
+enum { kPerPage = kNumRows * kNumCols };
 
 static const char* TAG = "PaletteCtl";
 static PaletteCtl_t _Ctx;
 
 static void SaveToSettings(const StyleID_t ID );
 static void StyleOnEventDrawCb(lv_event_t * e);
+
+static const char *CellText(unsigned ID)
+{
+    if (ID >= Style_Count() || ID >= kStyle_MaxPalettes || _Ctx.Names[ID] == NULL) return "";
+    return (_Ctx.HotKeyUsedAtBoot && ID == 0) ? "HOTKEY" : _Ctx.Names[ID];
+}
+
+/* Fill the table with the page holding palette ID Page * 16 onwards. */
+static void ShowPage(unsigned Page)
+{
+    if (_Ctx.pTable == NULL || _Ctx.GBCMode) return;
+    _Ctx.Page = Page;
+    for (unsigned Cell = 0; Cell < kPerPage; ++Cell)
+        lv_table_set_cell_value(_Ctx.pTable, Cell % kNumRows, Cell / kNumRows, CellText(Page * kPerPage + Cell));
+    lv_obj_invalidate(_Ctx.pTable);
+}
+
+static void FollowSelection(void)
+{
+    if (_Ctx.pTable != NULL && _Ctx.CurrStyleID / kPerPage != _Ctx.Page) ShowPage(_Ctx.CurrStyleID / kPerPage);
+}
 
 OSD_Result_t Style_Draw(void* arg)
 {
@@ -107,18 +135,15 @@ OSD_Result_t Style_Draw(void* arg)
             lv_obj_set_width(pText, kGBCTxtW_px);
         }
     } else {
-        const char* CellText;
+        if ((unsigned)CurrID < kStyle_MaxPalettes) _Ctx.Names[CurrID] = pItem->Widget.Name;
+        if (_Ctx.pTable != pTable) { _Ctx.pTable = pTable; _Ctx.Page = _Ctx.CurrStyleID / kPerPage; }
 
-        if (_Ctx.HotKeyUsedAtBoot && (CurrID % kNumRows == 0) && (CurrID / kNumRows == 0))
+        /* Only the page holding the current palette is in the table. */
+        if ((unsigned)CurrID / kPerPage == _Ctx.Page)
         {
-            CellText = "HOTKEY";
+            const unsigned Cell = (unsigned)CurrID % kPerPage;
+            lv_table_set_cell_value(pTable, Cell % kNumRows, Cell / kNumRows, CellText(CurrID));
         }
-        else
-        {
-            CellText = pItem->Widget.Name;
-        }
-
-        lv_table_set_cell_value(pTable, CurrID % kNumRows, CurrID / kNumRows, CellText);
 
         // Draw callback only needs to be added to table once
         if (!_Ctx.TableCbAdded)
@@ -152,7 +177,7 @@ OSD_Result_t Style_Draw(void* arg)
 
 void Style_Update(const StyleID_t NewID)
 {
-    if ((unsigned)NewID >= kNumPalettes)
+    if ((unsigned)NewID >= Style_Count())
     {
         ESP_LOGE(TAG, "Invalid style ID: %u", NewID);
         return;
@@ -189,15 +214,17 @@ OSD_Result_t Style_OnButton(const Button_t Button, const ButtonState_t State, vo
             case kButton_Down:
                 if (State == kButtonState_Pressed)
                 {
-                    const StyleID_t NewID = (_Ctx.CurrStyleID + 1) % kNumPalettes;
+                    const StyleID_t NewID = (_Ctx.CurrStyleID + 1) % Style_Count();
                     Style_Update(NewID);
+                    FollowSelection();
                 }
                 break;
             case kButton_Up:
                 if (State == kButtonState_Pressed)
                 {
-                    const StyleID_t NewID = _Ctx.CurrStyleID > 0 ? _Ctx.CurrStyleID - 1 : kNumPalettes - 1;
+                    const StyleID_t NewID = _Ctx.CurrStyleID > 0 ? _Ctx.CurrStyleID - 1 : Style_Count() - 1;
                     Style_Update(NewID);
+                    FollowSelection();
                 }
                 break;
             default:
@@ -214,6 +241,7 @@ OSD_Result_t Style_OnTransition(void* arg)
 
     // Callback is removed when table is destroyed, so we need to clear flag to re-add the callback
     _Ctx.TableCbAdded = false;
+    _Ctx.pTable = NULL;
 
     return kOSD_Result_Ok;
 }
@@ -242,6 +270,11 @@ OSD_Result_t Style_ApplySetting(const SettingValue_t* pValue)
     return kOSD_Result_Ok;
 }
 
+unsigned Style_Count(void)
+{
+    return kNumPalettes + CustomPal_Count();
+}
+
 void Style_RegisterOnUpdateCb(fnOnUpdateCb_t fnOnUpdate)
 {
     _Ctx.fnOnUpdateCb = fnOnUpdate;
@@ -266,15 +299,15 @@ void Style_CycleFromHotkey(bool upPressed)
     }
 
     const StyleID_t NewID = upPressed ?
-        (_Ctx.CurrStyleID > 0 ? _Ctx.CurrStyleID - 1 : kNumPalettes - 1) :
-        ((_Ctx.CurrStyleID + 1) % kNumPalettes);
+        (_Ctx.CurrStyleID > 0 ? _Ctx.CurrStyleID - 1 : Style_Count() - 1) :
+        ((_Ctx.CurrStyleID + 1) % Style_Count());
 
     Style_Update(NewID);
 }
 
 void Style_SetHKPalette(const uint64_t bootPalette)
 {
-    for (StyleID_t i = 0; i < kNumPalettes; i++) {
+    for (StyleID_t i = 0; i < Style_Count(); i++) {
         // Get BG and OBJ1 palettes for this style
         const uint64_t bgPalette = Pal_GetColor(i, kPalette_Bg);
         const uint64_t obj1Palette = Pal_GetColor(i, kPalette_Obj1);
@@ -313,6 +346,14 @@ void Style_Initialize(void)
     _Ctx.Initialized = true;
 }
 
+void Style_ReapplySaved(void)
+{
+    /* The FPGA task applies the saved palette within milliseconds of power-on, before the SD card
+     * is read; a saved custom palette was out of range then and Default was used. */
+    if (_Ctx.Initialized && _Ctx.CurrStyleID != _Ctx.SavedStyleID && (unsigned)_Ctx.SavedStyleID < Style_Count())
+        Style_Update(_Ctx.SavedStyleID);
+}
+
 static void SaveToSettings(const StyleID_t ID)
 {
     OSD_Result_t eResult;
@@ -333,13 +374,19 @@ static void StyleOnEventDrawCb(lv_event_t * e)
         // pDsc->id is incremented in row-major order
         const uint32_t row = pDsc->id / lv_table_get_col_cnt(pTable);
         const uint32_t col = pDsc->id - row * lv_table_get_col_cnt(pTable);
-        const StyleID_t ID = row + (col * kNumRows);
+        const StyleID_t ID = _Ctx.Page * kPerPage + row + (col * kNumRows);
 
-        if ((unsigned)ID < kNumPalettes)
+        if ((unsigned)ID < Style_Count())
         {
             lv_draw_rect_dsc_t rect_dsc;
             lv_draw_rect_dsc_init(&rect_dsc);
-            rect_dsc.bg_color = lv_color_hex(PaletteStyleColors[ID]);
+            if ((unsigned)ID < kNumPalettes) rect_dsc.bg_color = lv_color_hex(PaletteStyleColors[ID]);
+            else
+            {
+                /* Custom palette: preview its second-lightest background colour (BGR555). */
+                const uint16_t Clr = (uint16_t)((Pal_GetColor(ID, kPalette_Bg) >> kStyle_Clr1) & 0x7FFF);
+                rect_dsc.bg_color = lv_color_make((Clr & 0x1F) << 3, ((Clr >> 5) & 0x1F) << 3, ((Clr >> 10) & 0x1F) << 3);
+            }
 
             // Color preview
             lv_area_t sw_area;

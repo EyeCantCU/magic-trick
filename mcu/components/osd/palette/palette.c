@@ -1,5 +1,6 @@
 #include "palette.h"
 #include "style.h"
+#include "custom_palettes.h"
 
 #include <stdint.h>
 
@@ -89,7 +90,9 @@ uint64_t Pal_GetColor(StyleID_t eID, PaletteType_t ePalT)
 
     if ((unsigned)eID >= kNumPalettes)
     {
-        return BasePalettes[kPal_Default];
+        /* Custom palettes follow the built-in ones (PaletteType_t order matches the file's). */
+        const unsigned Custom = (unsigned)eID - kNumPalettes;
+        return Custom < CustomPal_Count() ? CustomPal_Color(Custom, (unsigned)ePalT) : BasePalettes[kPal_Default];
     }
 
     uint8_t paletteIndex;
