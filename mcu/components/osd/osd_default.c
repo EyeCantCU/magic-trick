@@ -265,6 +265,17 @@ static void CreateMenuDisplay(lv_obj_t *const pScreen)
         ESP_LOGE(TAG, "%s tab item init failed %d", LowBattIconCtl.Widget.Name, eResult);
         return;
     }
+
+    /* GAME LIST is here, not in System: a ninth System item ran past the menu frame. */
+    static TabItem_t GameList = {
+        .Widget = {
+            .Name = "GAME LIST",
+            .fnDraw = GameList_Draw,
+            .fnOnButton = GameList_OnButton,
+            .fnOnTransition = GameList_OnTransition,
+        },
+    };
+    if (Tab_AddItem(pList, &GameList, pScreen) != kOSD_Result_Ok) return;
 }
 
 static void CreateMenuControls(lv_obj_t *const pScreen)
@@ -563,16 +574,6 @@ static void CreateMenuSystem(lv_obj_t *const pScreen)
         },
     };
     if (Tab_AddItem(pList, &StartUp, pScreen) != kOSD_Result_Ok) return;
-
-    static TabItem_t GameList = {
-        .Widget = {
-            .Name = "GAME LIST",
-            .fnDraw = GameList_Draw,
-            .fnOnButton = GameList_OnButton,
-            .fnOnTransition = GameList_OnTransition,
-        },
-    };
-    if (Tab_AddItem(pList, &GameList, pScreen) != kOSD_Result_Ok) return;
 
     if (SerialNum_IsPresent())
     {

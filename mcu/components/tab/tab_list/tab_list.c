@@ -28,10 +28,11 @@ enum {
 
     kTextAdjustX_px = 0,
     kTextAdjustY_px = 13,
-    /* Eight or more items (the System tab in a game: SAVE STATES ... START-UP,
-     * SERIAL #) would run past the bottom of the menu frame at 13 px. */
+    /* Six or more items run past the bottom of the menu frame at 13 px (the
+     * Display tab since GAME LIST: FRAME BLEND ... GAME LIST, with LCD COLOR CORR.
+     * compiled out; the System tab in a game: SAVE STATES ... SERIAL #). */
     kTextAdjustTightY_px = 11,
-    kTightFromItems = 8,
+    kTightFromItems = 6,
 
     kDividerOffsetX_px      = 65,
     kDividerOffsetYStart_px = 35,
