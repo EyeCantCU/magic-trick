@@ -49,7 +49,7 @@ module nes_sim_top (
 		.pix_strobe(pix_strobe), .pix_x(pix_x), .pix_y(pix_y), .pix_rgb(pix_rgb), .frame_strobe(frame_strobe),
 		.audio_sample(audio_sample), .audio_strobe(audio_strobe), .audio_out(audio_out),
 		.running(running), .paused_now(paused_now), .bad_image(bad_image), .rom_fault(rom_fault),
-		.mapper_flags_o(),
+		.mapper_flags_o(), .pal_o(),
 		.freeze_toggle(freeze_t), .release_toggle(release_t), .load_toggle(load_t), .block_toggle(block_t),
 		.block_number(block_n), .block_sequence(block_seq), .block_ready(block_ready),
 		.block_ready_sequence(block_ready_seq),

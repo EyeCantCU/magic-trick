@@ -17,6 +17,7 @@
 // While a save state holds the game (hold), a local timing generator keeps
 // the same 144 rows coming with every pixel flagged repeat, so the panel shows
 // the previous frame; resume_ok marks its vertical blank (lines 240-260).
+// With pal (the core's PAL timing) the stand-in frame has 312 lines, as the NES's.
 //
 // The shell's quiesce (qhold) stops the NES at once, mid-frame. The panel
 // needs whole frames (it scans a 70-row ring of its own; a stream that stops
@@ -32,12 +33,12 @@
 // format), all valid in the strobe cycle.
 module nes_video_bridge(
  input wire xclk,xreset,input wire hclk,hreset,input wire enable,
- input wire hold,input wire qhold,output wire resume_ok,output reg cut,
+ input wire pal,input wire hold,input wire qhold,output wire resume_ok,output reg cut,
  input wire pixel,input wire [8:0] x,y,input wire [14:0] rgb,
  output wire overflow,output reg lcd_pixel,output reg [14:0] lcd_data,
  output reg lcd_repeat,
  output reg [1:0] lcd_mode,output reg lcd_on,output reg lcd_vsync);
- // Stand-in timing: 341 dots x 262 lines at the NES dot rate (12.5 xclk).
+ // Stand-in timing: 341 dots x 262 lines (312 with pal) at the NES dot rate (12.5 xclk).
  reg [3:0] tick; reg odd; reg [8:0] sx,sy; reg spixel;
  // Quiesce hold: on with qhold (pixels still in the filter pipeline count
  // toward the row's 160), off at the NES's first dot of a frame once qhold has
@@ -60,7 +61,7 @@ module nes_video_bridge(
    spixel<=0;
    if(tick==(odd ? 4'd12 : 4'd11)) begin
     tick<=0;odd<=!odd;spixel<=1;
-    if(sx==340) begin sx<=0;sy<=sy==261 ? 9'd0 : sy+1'b1;end else sx<=sx+1'b1;
+    if(sx==340) begin sx<=0;sy<=sy==(pal ? 9'd311 : 9'd261) ? 9'd0 : sy+1'b1;end else sx<=sx+1'b1;
    end else tick<=tick+1'b1;
   end
  end

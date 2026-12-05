@@ -154,7 +154,7 @@ module emu_system_top
         block_t_x<={block_t_x[1:0],virtual_snapshot_request_toggle};
         cart_dirty_clear<=(block_t_x[2]!=block_t_x[1]) && virtual_snapshot_block==7'd64 && !state_frozen;
     end
-    wire video_resume_ok,video_cut;
+    wire video_resume_ok,video_cut,nes_pal;
     always @(posedge xclk) if(video_cut) video_cut_toggle<=!video_cut_toggle;
     nes_board_core core(.gg_code(gg_code_x),.gg_clear(gg_clear_x),.clk(xclk),.reset_n(!core_reset_x),.pause(quiet_x[1]),.buttons(buttons_x),
         .x_request(virtual_xrequest),.x_read(virtual_xread),.x_address(virtual_xaddress),
@@ -163,7 +163,7 @@ module emu_system_top
         .x_idle(x_idle),
         .pix_strobe(pix_strobe),.pix_x(pix_x),.pix_y(pix_y),.pix_rgb(pix_rgb),.frame_strobe(frame_strobe),
         .audio_sample(),.audio_strobe(),.audio_out(audio_sample),
-        .running(running),.paused_now(core_paused),.bad_image(bad_image),.rom_fault(rom_fault),.mapper_flags_o(),
+        .running(running),.paused_now(core_paused),.bad_image(bad_image),.rom_fault(rom_fault),.mapper_flags_o(),.pal_o(nes_pal),
         .video_resume_ok(video_resume_ok),
         .freeze_toggle(virtual_state_freeze_toggle),.release_toggle(virtual_state_release_toggle),
         .load_toggle(virtual_state_load_toggle),.block_toggle(virtual_snapshot_request_toggle),
@@ -180,7 +180,7 @@ module emu_system_top
     // Picture: NES lines 8-231 scaled 5/8 to 160x140, black rows above and below.
     nes_video_bridge video_cdc(.xclk(xclk),.xreset(core_reset_x),
         .hclk(hclk),.hreset(reset_h_sync[1]),.enable(!core_reset_x),
-        .hold(state_frozen),.resume_ok(video_resume_ok),   // as Game Gear: hold while a state freeze holds the game
+        .pal(nes_pal),.hold(state_frozen),.resume_ok(video_resume_ok),   // as Game Gear: hold while a state freeze holds the game
         // The quiesce pause stops the NES mid-frame: stand-in frames carry on (see the bridge).
         .qhold(quiet_x[1]),.cut(video_cut),
         .pixel(pix_strobe),.x({1'b0,pix_x}),.y({1'b0,pix_y}),.rgb(pix_rgb),

@@ -7,7 +7,8 @@
  *   4-5   mapper number (little endian)
  *   6     submapper (NES 2.0, else 0)
  *   7     bit 0 vertical mirroring, bit 1 four-screen, bit 2 battery,
- *         bit 3 CHR RAM (no CHR ROM), bit 4 NES 2.0 header
+ *         bit 3 CHR RAM (no CHR ROM), bit 4 NES 2.0 header,
+ *         bit 5 PAL timing (312 lines, 50 Hz; see NesRom_PalRegion)
  *   8-9   PRG ROM size in KiB
  *   10-11 CHR ROM size in KiB (0: CHR RAM)
  *   12-13 NES 2.0 header bytes 10 and 11 (RAM sizes); for iNES 1.0 files
@@ -18,6 +19,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include "esp_err.h"
 
 enum {
@@ -27,6 +29,8 @@ enum {
     kNesFileAddress = 0x1000,
     /* PRG + CHR must end below the save-state staging area (0x3F0000). */
     kNesMaxRomBytes = 0x3F0000 - 0x1000,
+    kNesFlagNes2 = 0x10,
+    kNesFlagPal = 0x20,
 };
 
 typedef struct {
@@ -79,12 +83,60 @@ static inline esp_err_t NesRom_Parse(const uint8_t Header[kNesHeaderSize], long 
     pInfo->Battery = (F6 & 0x02) != 0;
     pInfo->Flags = (uint8_t)((F6 & 0x01) | ((F6 & 0x08) ? 0x02 : 0) | (pInfo->Battery ? 0x04 : 0) |
                              (ChrUnits == 0 ? 0x08 : 0) | (Nes2 ? 0x10 : 0));
+    /* TV system. NES 2.0 byte 12: 0 NTSC, 1 PAL, 2 both, 3 Dendy (NTSC-like CPU: run as NTSC).
+     * iNES 1.0 byte 9 bit 0 is PAL, but junk is common there: trusted only in a clean header.
+     * Most iNES 1.0 files say nothing; the caller then goes by the file name (NesRom_PalRegion). */
+    if (Nes2 ? (Header[12] & 0x03) == 1
+             : Header[9] == 0x01 && !Header[10] && !Header[11] && !Header[12] && !Header[13] && !Header[14] && !Header[15])
+        pInfo->Flags |= kNesFlagPal;
     if (pInfo->PrgBytes == 0) return ESP_ERR_INVALID_SIZE;
     if (pInfo->PrgBytes + pInfo->ChrBytes > kNesMaxRomBytes) return ESP_ERR_INVALID_SIZE;
     if (FileSize >= 0 && (uint32_t)FileSize < pInfo->DataOffset + pInfo->PrgBytes + pInfo->ChrBytes)
         return ESP_ERR_INVALID_SIZE;
     if (!NesRom_MapperSupported(Mapper)) return ESP_ERR_NOT_SUPPORTED;
     return ESP_OK;
+}
+
+/* Region from a No-Intro or GoodNES file name: true when a region tag names only PAL
+ * countries, e.g. "Mr. Gimmick (Europe).nes", "(Germany)", "(E)". European releases are PAL
+ * builds that time raster effects to 312-line frames. A tag with any NTSC region ("(USA,
+ * Europe)", "(World)", "(UE)") keeps NTSC: those files run on both. */
+static inline bool NesRom_PalRegion(const char *pPath)
+{
+    static const char *const Pal[] = {"Europe", "Australia", "Germany", "France", "Spain", "Italy", "Sweden",
+        "Netherlands", "UK", "Scandinavia", "Denmark", "Norway", "Finland", "Portugal", "Greece", "Austria",
+        "Switzerland", "Belgium", "E", "A", "G", "F", "S", "I", "Sw", "Ger", "Fra", "Spa", "Ita", "Swe", "Nl", "PAL"};
+    static const char *const Ntsc[] = {"USA", "Japan", "World", "Korea", "Asia", "Canada", "Brazil", "Taiwan",
+        "Hong Kong", "China", "U", "J", "W", "JU", "UE", "JUE", "JE", "K", "NTSC"};
+    if (!pPath) return false;
+    const char *pName = strrchr(pPath, '/');
+    pName = pName ? pName + 1 : pPath;
+    bool Found = false;
+    for (const char *p = strchr(pName, '('); p; p = strchr(p, '(')) {
+        const char *pEnd = strchr(++p, ')');
+        if (!pEnd) break;
+        bool AnyPal = false, AnyNtsc = false, Other = false;
+        for (const char *t = p; t < pEnd;) {
+            while (t < pEnd && (*t == ' ' || *t == ',')) ++t;
+            const char *e = t;
+            while (e < pEnd && *e != ',') ++e;
+            size_t n = (size_t)(e - t);
+            while (n && t[n - 1] == ' ') --n;
+            bool Known = false;
+            for (size_t i = 0; !Known && i < sizeof(Pal) / sizeof(Pal[0]); ++i)
+                if (strlen(Pal[i]) == n && !strncasecmp(t, Pal[i], n)) AnyPal = Known = true;
+            for (size_t i = 0; !Known && i < sizeof(Ntsc) / sizeof(Ntsc[0]); ++i)
+                if (strlen(Ntsc[i]) == n && !strncasecmp(t, Ntsc[i], n)) AnyNtsc = Known = true;
+            if (n && !Known) Other = true;
+            t = e;
+        }
+        /* Only a group made entirely of region names is a region tag ("(Rev 1)", "(En,Fr,De)" are not). */
+        if (Other || !(AnyPal || AnyNtsc)) { p = pEnd; continue; }
+        if (AnyNtsc) return false;
+        Found = true;
+        p = pEnd;
+    }
+    return Found;
 }
 
 static inline void NesRom_InfoBlock(const NesRomInfo_t *pInfo, uint8_t Out[kNesInfoSize])

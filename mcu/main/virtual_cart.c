@@ -2053,6 +2053,8 @@ static esp_err_t RunLoad(const char *pPath)
         snprintf(Info.Title,sizeof(Info.Title),"%.16s",Info.LynxRom.Title);
     } else if (Info.Nes) {
         Result=NesRom_Inspect(pRom,&Info.NesRom);
+        /* PAL timing: an NES 2.0 header decides; otherwise a PAL-only region in the name. */
+        if (Result==ESP_OK && !(Info.NesRom.Flags&kNesFlagNes2) && NesRom_PalRegion(pPath)) Info.NesRom.Flags|=kNesFlagPal;
         if (Result==ESP_ERR_NOT_SUPPORTED) printf("NES_ROM unsupported mapper=%u\n",(unsigned)Info.NesRom.Mapper);
         if (Result==ESP_OK) Result=Cheats_Prepare(pPath,pRom,&Cheats);
         Info.RomSize=Info.NesRom.PrgBytes+Info.NesRom.ChrBytes;

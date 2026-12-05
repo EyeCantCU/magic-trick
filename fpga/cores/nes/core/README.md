@@ -55,7 +55,10 @@ T65 goes in as the GHDL netlist (like the Lynx core), not through Gowin's VHDL f
 * Game Genie: `CODES` (rtl/gen/cheatcodes.sv, 16 codes) with its table on the free-running clock (`gg_clk`), loaded by the shell's
   `gg_cheat_loader` (NES=1: $8000-$FFFF). Sim check: `sim/gg_test_rom.py` and `NES_GG=9000:55,9001:66:23,9002:77:33 NES_ZP=10,11,12`
   (expect 55 22 77; without codes 11 22 33).
-* Vs./PAL/Dendy/FDS/expansion audio not built (sys_type 0).
+* PAL: `sys_type` is 1 when info byte 7 bit 5 is set (the MCU sets it from an NES 2.0 header or a PAL-only
+  region in the file name). The core keeps the NTSC divider and adds a PPU dot every 5 CPU cycles (upstream's
+  PAL mode); the clock runs 425,568 master clocks x 50 = 21,278,400 per second, so frames are 50.000 Hz and
+  312 lines. Sim: `NES_PAL=1`. Vs./Dendy/FDS/expansion audio are not built.
 
 ## nes_board_core interface (all xclk unless noted)
 

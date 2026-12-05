@@ -8,6 +8,7 @@
 //   NES_SEED=n        RNG seed
 //   NES_PRESS=f:m,..  from frame f hold buttons m (hex; bit0 A,1 B,2 Select,3 Start,4 Up,...)
 //   NES_SHOT=k        also write frame_<n>.ppm every k frames
+//   NES_PAL=1         PAL timing (info byte 7 bit 5): 312 lines, 50.000 Hz
 //   NES_BLARGG=1      stop when $6000 reports a final result (status < 0x80 with DE B0 61)
 //   NES_SS=A:K        save state at frame A, run K frames, load, run K frames, compare
 //   NES_BATT=file     stage this 8 KiB .sav and import it at reset (battery test)
@@ -111,7 +112,7 @@ static void step() {
         static int sline = 239, sdot = 255, stick = 0; static bool sodd = false; static bool was = false;
         bool fz = t->st_frozen;
         if (fz && !was) { sline = getenv("NES_STANDIN_LINE") ? atoi(getenv("NES_STANDIN_LINE")) : 239; sdot = getenv("NES_STANDIN_DOT") ? atoi(getenv("NES_STANDIN_DOT")) : 255; stick = 0; sodd = false; }
-        if (fz) { if (++stick >= (sodd ? 13 : 12)) { stick = 0; sodd = !sodd; if (++sdot == 341) { sdot = 0; if (++sline == 262) sline = 0; } } }
+        if (fz) { if (++stick >= (sodd ? 13 : 12)) { stick = 0; sodd = !sodd; if (++sdot == 341) { sdot = 0; if (++sline == (getenv("NES_PAL") ? 312 : 262)) sline = 0; } } }
         was = fz;
         t->video_resume_ok = fz && sline >= 240 && sline <= 260;
     } else if (resume_window) t->video_resume_ok = (cycle % 223571) < 17920; else t->video_resume_ok = 1;
@@ -226,6 +227,7 @@ int main(int argc, char **argv) {
     uint8_t info[16] = {'N', 'E', 'S', '1'};
     info[4] = mapper & 255; info[5] = mapper >> 8; info[6] = sub;
     info[7] = (h[6] & 1) | ((h[6] >> 3) & 1) << 1 | ((h[6] >> 1) & 1) << 2 | (chr_kib == 0) << 3 | nes20 << 4;
+    if (getenv("NES_PAL")) info[7] |= 0x20;   // PAL timing (the MCU decides on the device)
     info[8] = prg_kib & 255; info[9] = prg_kib >> 8; info[10] = chr_kib & 255; info[11] = chr_kib >> 8;
     // iNES 1.0 does not give the PRG RAM size; like most emulators (and unlike MiSTer, which
     // maps no $6000 RAM on Mapper28 boards then) assume 8 KiB: shift count 7 (64 << 7).
@@ -374,6 +376,8 @@ int main(int argc, char **argv) {
         size_t f0 = frame_hashes.size();
         track = 1;
         if (getenv("NES_TRACE_SS")) { trace = fopen((outdir + "/trace_a.txt").c_str(), "w"); trace_left = strtoull(getenv("NES_TRACE_SS"), 0, 10); }
+        // NES_HOLD=n: stay frozen n xclk cycles before the release (the device writes the SD card meanwhile)
+        if (getenv("NES_HOLD")) { uint64_t n = strtoull(getenv("NES_HOLD"), 0, 10); for (uint64_t i = 0; i < n; i++) step(); pstate("held"); }
         t->release_t = !t->release_t;
         dump_next = "ss_a_first.ppm";
         if (getenv("NES_ALOG")) audio_log = fopen((outdir + "/audio_a.raw").c_str(), "wb");

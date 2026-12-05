@@ -31,6 +31,35 @@ int main(void)
     assert(NesRom_Parse(h, -1, &i) == ESP_OK && i.Mapper == 69 && (i.Flags & 0x10));
     NesRom_InfoBlock(&i, info);
     assert(info[4] == 69 && info[12] == 0x70);
+    /* TV system: NES 2.0 byte 12 (1 = PAL; 2 multi and 3 Dendy run as NTSC). */
+    Header(h, 16, 16, 0x90, 0x08); h[12] = 0x01;
+    assert(NesRom_Parse(h, -1, &i) == ESP_OK && (i.Flags & kNesFlagPal));
+    h[12] = 0x02; assert(NesRom_Parse(h, -1, &i) == ESP_OK && !(i.Flags & kNesFlagPal));
+    h[12] = 0x03; assert(NesRom_Parse(h, -1, &i) == ESP_OK && !(i.Flags & kNesFlagPal));
+    /* iNES 1.0 byte 9 bit 0: only in a clean header. Mr. Gimmick (Europe)'s real header: no flag. */
+    Header(h, 16, 16, 0x51, 0x40);
+    assert(NesRom_Parse(h, -1, &i) == ESP_OK && i.Mapper == 69 && !(i.Flags & kNesFlagPal));
+    NesRom_InfoBlock(&i, info); assert(!(info[7] & 0x20));
+    h[9] = 0x01; assert(NesRom_Parse(h, -1, &i) == ESP_OK && (i.Flags & kNesFlagPal));
+    NesRom_InfoBlock(&i, info); assert(info[7] & 0x20);
+    Header(h, 16, 16, 0x10, 0x00); h[9] = 0x01; h[13] = 'D'; assert(NesRom_Parse(h, -1, &i) == ESP_OK && !(i.Flags & kNesFlagPal));
+    /* File names. */
+    assert(NesRom_PalRegion("/sdcard/CHROMAGIC/NES/Mr. Gimmick (Europe).nes"));
+    assert(NesRom_PalRegion("Kirby's Adventure (Europe) (Rev 1).nes"));
+    assert(NesRom_PalRegion("Super Mario Bros. 3 (Germany).nes"));
+    assert(NesRom_PalRegion("Probotector (Europe) (Proto).nes"));
+    assert(NesRom_PalRegion("Zelda (France, Spain).nes"));
+    assert(NesRom_PalRegion("Gimmick (E) [!].nes"));
+    assert(NesRom_PalRegion("Some Game (Europe) (En,Fr,De).nes"));
+    assert(!NesRom_PalRegion("Gimmick! (Japan).nes"));
+    assert(!NesRom_PalRegion("Tetris (USA, Europe).nes"));
+    assert(!NesRom_PalRegion("Bomberman (World).nes"));
+    assert(!NesRom_PalRegion("Mega Man (UE).nes"));
+    assert(!NesRom_PalRegion("Blade Buster (Japan) (Unl).nes"));
+    assert(!NesRom_PalRegion("homebrew.nes"));
+    assert(!NesRom_PalRegion("Game (Rev A).nes"));
+    assert(!NesRom_PalRegion("/sdcard/Europe (USA)/x.nes"));
+    assert(!NesRom_PalRegion(NULL));
     /* Unsupported mapper (5, MMC5) and bad magic. */
     Header(h, 16, 16, 0x50, 0x00);
     assert(NesRom_Parse(h, -1, &i) == ESP_ERR_NOT_SUPPORTED);

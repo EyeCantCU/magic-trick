@@ -65,8 +65,8 @@ set_multicycle_path -from [get_regs {u_emu_system_top/core/nes/* u_emu_system_to
 # once during the reset sequence and nes_reset is released once, both on a NES
 # edge (or while the core is held in reset). Their paths through the mapper
 # logic into the caches and the enable are two-cycle paths like the NES's own.
-set_multicycle_path -from [get_regs {u_emu_system_top/core/mapper_flags* u_emu_system_top/core/prg_mask* u_emu_system_top/core/chr_mask* u_emu_system_top/core/chr_ram* u_emu_system_top/core/chr_base* u_emu_system_top/core/flags_hide* u_emu_system_top/core/info* u_emu_system_top/core/nes_reset*}] -to [get_clocks {xclk}] -setup -end 2
-set_multicycle_path -from [get_regs {u_emu_system_top/core/mapper_flags* u_emu_system_top/core/prg_mask* u_emu_system_top/core/chr_mask* u_emu_system_top/core/chr_ram* u_emu_system_top/core/chr_base* u_emu_system_top/core/flags_hide* u_emu_system_top/core/info* u_emu_system_top/core/nes_reset*}] -to [get_clocks {xclk}] -hold -end 1
+set_multicycle_path -from [get_regs {u_emu_system_top/core/mapper_flags* u_emu_system_top/core/prg_mask* u_emu_system_top/core/chr_mask* u_emu_system_top/core/chr_ram* u_emu_system_top/core/chr_base* u_emu_system_top/core/flags_hide* u_emu_system_top/core/info* u_emu_system_top/core/nes_reset* u_emu_system_top/core/pal_s*}] -to [get_clocks {xclk}] -setup -end 2
+set_multicycle_path -from [get_regs {u_emu_system_top/core/mapper_flags* u_emu_system_top/core/prg_mask* u_emu_system_top/core/chr_mask* u_emu_system_top/core/chr_ram* u_emu_system_top/core/chr_base* u_emu_system_top/core/flags_hide* u_emu_system_top/core/info* u_emu_system_top/core/nes_reset* u_emu_system_top/core/pal_s*}] -to [get_clocks {xclk}] -hold -end 1
 # Game Genie code table (CODES in rtl/gen/cheatcodes.sv): written on xclk only while the
 # core is stopped (gg_cheat_loader), constant while the game runs; it feeds the NES CPU's
 # data bus combinationally, a two-cycle path like the NES's own registers.

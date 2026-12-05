@@ -31,7 +31,7 @@
 //            6   submapper (NES 2.0, else 0)
 //            7   bit 0 vertical mirroring (iNES flags 6 bit 0), bit 1 four-screen (flags 6
 //                bit 3), bit 2 battery (flags 6 bit 1), bit 3 CHR RAM (no CHR ROM),
-//                bit 4 NES 2.0 header
+//                bit 4 NES 2.0 header, bit 5 PAL timing (50 Hz; the MCU decides)
 //            8-9   PRG ROM size in KiB (little endian, >= 16)
 //            10-11 CHR ROM size in KiB (0 = CHR RAM)
 //            12  NES 2.0 header byte 10 (PRG-RAM / PRG-NVRAM shift counts), else 0
@@ -75,6 +75,7 @@ module nes_board_core #(parameter [22:0] ROM_BASE = 23'h020000) (
 	output reg        bad_image = 1'b0, // info block magic or sizes wrong
 	output            rom_fault,        // PSRAM transfer timeout
 	output     [63:0] mapper_flags_o,
+	output            pal_o,            // PAL timing selected by the info block (312 lines, 50 Hz)
 	// save states (see nes_state_engine.sv)
 	input             freeze_toggle, release_toggle, load_toggle, block_toggle,
 	input       [6:0] block_number, input [15:0] block_sequence,
@@ -106,10 +107,12 @@ module nes_board_core #(parameter [22:0] ROM_BASE = 23'h020000) (
 	reg [9:0] prg_mask = 10'd0, chr_mask = 10'd0;
 	reg [21:0] chr_base = 22'd0;
 	reg chr_ram = 1'b0;
+	reg pal = 1'b0;          // PAL timing (info byte 7 bit 5): constant while the NES runs
 	reg [7:0] rst_count = 8'd0;
 	reg flags_hide = 1'b1;   // first 128 reset clocks: mapper number hidden (see loader)
 	wire [63:0] nes_flags = flags_hide ? {mapper_flags[63:21], 4'd0, mapper_flags[16:8], 8'hFF} : mapper_flags;
 	assign mapper_flags_o = mapper_flags;
+	assign pal_o = pal;
 
 	function automatic [9:0] mask10(input [10:0] size);   // GameLoader mask()
 		integer i;
@@ -151,7 +154,7 @@ module nes_board_core #(parameter [22:0] ROM_BASE = 23'h020000) (
 
 	NES nes (
 		.clk(nclk), .reset_nes(nes_reset), .ppu_rst_behavior(1'b0), .cold_reset(nes_reset),
-		.pausecore(pausecore), .corepaused(corepaused), .sys_type(2'b00), .vs_dip_switches(8'd0),
+		.pausecore(pausecore), .corepaused(corepaused), .sys_type({1'b0, pal}), .vs_dip_switches(8'd0),
 		.nes_div(), .mapper_flags(nes_flags), .sample(sample), .color(color),
 		.joypad_clock(joypad_clock), .joypad_out(joypad_out),
 		.joypad1_data(joypad1_data), .joypad2_data(joypad2_data),
@@ -323,7 +326,9 @@ module nes_board_core #(parameter [22:0] ROM_BASE = 23'h020000) (
 	wire stall = (cpu_need_rom && (!prg_hit || eng_owns_rom || eng_owns_q)) || (ppu_need_rom && !chr_hit) || boot_hold ||
 	             ld_state != 4'd1;   // no NES clock before the info block is decoded
 	wire acc_carry;
-	wire [26:0] acc_next = {1'b0, acc} + 27'd21441960;
+	// NTSC 357,366 master clocks x 60 = 21,441,960 per s; PAL 425,568 (312 lines x 341 dots x 4) x 50
+	// = 21,278,400 (the core's PAL mode keeps the NTSC divider and adds a PPU dot every 5 CPU cycles).
+	wire [26:0] acc_next = {1'b0, acc} + (pal ? 27'd21278400 : 27'd21441960);
 	assign acc_carry = acc_next[26];
 	// TIMING. Everything the NES drives (addresses, strobes) is a two-cycle path into xclk logic
 	// (README): it is settled at the second xclk edge after a NES edge, not the first. A
@@ -414,6 +419,7 @@ module nes_board_core #(parameter [22:0] ROM_BASE = 23'h020000) (
 					prg_mask <= mask10(i_prg_kib[11:1]);
 					chr_mask <= mask10(i_chr_kib != 16'd0 && !i_fl[3] ? i_chr_kib[11:1] : 11'd4);
 					chr_ram <= i_fl[3] || i_chr_kib == 16'd0;
+					pal <= i_fl[5];
 					chr_base <= PRG_BASE + {i_prg_kib[11:0], 10'd0};
 					ld_state <= 4'd1;
 				end else begin

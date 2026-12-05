@@ -35,6 +35,12 @@ module ST7785_panel_master(
     parameter       V_BackPorch      = 16'd10;
 
     parameter       PixelForVS       = V_Pixel_Valid + V_FrontPorch + V_BackPorch;
+    // NES PAL games (nes_board_core pal) send 50 Hz frames: one every 20 ms, longer than this
+    // panel frame (158 lines of ~108.6 us = 17.2 ms). Without a VSYNC by then the counter used to
+    // wrap and start a frame of its own, which the late VSYNC cut short (torn, shifted picture).
+    // Up to V_WaitLines more blank lines (198 in all, ~21.5 ms) now wait for the stream's VSYNC;
+    // 60 Hz frames (VSYNC after ~153 lines) never reach them.
+    parameter       V_WaitLines      = 16'd40;
 
     reg                 gLcdOn_r1;
     reg                 gLcdOn_r2;
@@ -228,7 +234,7 @@ module ST7785_panel_master(
             V_PixelCount      <=  V_PixelCount + 1'b1;
             H_PixelCount      <=  'd0;
             end
-        else if(  V_PixelCount >= (PixelForVS + V_Lw) ) begin
+        else if(  V_PixelCount >= (PixelForVS + V_Lw + V_WaitLines) ) begin
             V_PixelCount      <=  'd0;
             H_PixelCount      <=  'd0;
             frameCount        <=  frameCount + 1'd1;
