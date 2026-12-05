@@ -14,7 +14,7 @@ This script adds:
   * nes.sv   = composite_board removed. Added outputs for the board's memory side:
                cpu_rom_hint (CPU cycle is a read of the cartridge, used to prefetch PRG lines),
                ppu_dot (= ppu_ce, for the pixel strobe).
-  * cart.sv  = cart_full.sv (mappers 0,1,2,3,4,7,9,10,11,66,69,71,21-25) with the tri0/tri1
+  * cart.sv  = cart_full.sv (mappers 0,1,2,3,4,7,9,10,11,30,66,69,71,21-25) with the tri0/tri1
                mapper buses replaced by explicit OR/AND merges of per-mapper outputs.
   * mappers.sv = only the mapper modules cart.sv needs, with every `inout *_b` port turned into
                an output that drives 0 (or all ones for the *_dout_b data buses) when disabled.
@@ -94,7 +94,7 @@ for m in re.finditer(r'^(tri0|tri1)\s*(\[[^\]]+\])?\s*([^;]+);', t, flags=re.M):
         buses[n.strip()] = (m.group(2) or '', m.group(1))
 assert set(buses) >= {'prg_addr_b', 'prg_dout_b', 'irq_b'}, buses
 t = re.sub(r'^(tri0|tri1)\b', 'wire', t, flags=re.M)
-mapper_mods = ['MMC1', 'Mapper28', 'MMC2', 'MMC3', 'MMC4', 'Mapper66', 'Mapper69', 'Mapper71', 'VRC24']
+mapper_mods = ['MMC1', 'Mapper28', 'Mapper30', 'MMC2', 'MMC3', 'MMC4', 'Mapper66', 'Mapper69', 'Mapper71', 'VRC24']
 conns = {b: [] for b in buses}
 def fix_inst(m):
     mod, inst, body = m.group(1), m.group(2), m.group(3)

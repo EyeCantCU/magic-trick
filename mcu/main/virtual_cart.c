@@ -2055,7 +2055,16 @@ static esp_err_t RunLoad(const char *pPath)
         Result=NesRom_Inspect(pRom,&Info.NesRom);
         /* PAL timing: an NES 2.0 header decides; otherwise a PAL-only region in the name. */
         if (Result==ESP_OK && !(Info.NesRom.Flags&kNesFlagNes2) && NesRom_PalRegion(pPath)) Info.NesRom.Flags|=kNesFlagPal;
-        if (Result==ESP_ERR_NOT_SUPPORTED) printf("NES_ROM unsupported mapper=%u\n",(unsigned)Info.NesRom.Mapper);
+        if (Result==ESP_ERR_NOT_SUPPORTED) {
+            printf("NES_ROM unsupported mapper=%u\n",(unsigned)Info.NesRom.Mapper);
+            /* Name the board on the error screen instead of "ESP_ERR_NOT_SUPPORTED". */
+            if (!NesRom_MapperSupported(Info.NesRom.Mapper))
+                (void)snprintf(LoadFailDetail,sizeof(LoadFailDetail),"NES MAPPER %u\nNOT SUPPORTED YET",
+                               (unsigned)Info.NesRom.Mapper);
+            else if (NesRom_ChrRamTooBig(Info.NesRom.Mapper,Info.NesRom.ChrRamBytes))
+                (void)snprintf(LoadFailDetail,sizeof(LoadFailDetail),"NEEDS %lu KB CHR RAM\nLIMIT IS %u KB",
+                               (unsigned long)(Info.NesRom.ChrRamBytes>>10),(unsigned)(kNesChrRamLimit>>10));
+        }
         if (Result==ESP_OK) Result=Cheats_Prepare(pPath,pRom,&Cheats);
         Info.RomSize=Info.NesRom.PrgBytes+Info.NesRom.ChrBytes;
         Info.MappedRomSize=Info.RomSize;

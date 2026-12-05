@@ -59,6 +59,13 @@ class CartridgeTest(unittest.TestCase):
         self.assertIn('mapper 5', c.nes_problem(b'NES\x1a\x10\x10\x50\x00' + bytes(8) + bytes(0x60000)))
         self.assertIn('shorter', c.nes_problem(nrom[:-1]))
         self.assertIn('no iNES', c.nes_problem(bytes(64)))
+        # UNROM 512 and Action 53 run; NES 2.0 headers asking for 32 KB of CHR RAM don't.
+        unrom512 = b'NES\x1a\x20\x00\xe0\x18' + bytes(8) + bytes(0x80000)
+        self.assertIsNone(c.nes_problem(unrom512))
+        self.assertIsNone(c.nes_problem(b'NES\x1a\x20\x00\xc0\x10' + bytes(8) + bytes(0x80000)))
+        big = bytearray(unrom512); big[11] = 0x09
+        self.assertIn('32 KB of CHR RAM', c.nes_problem(bytes(big)))
+        self.assertIn('mapper 34', c.nes_problem(b'NES\x1a\x08\x00\x20\x20' + bytes(8) + bytes(0x20000)))
         # 8 KiB battery save + three 21 KiB states, in 4 KiB clusters
         self.assertEqual(c.save_bytes(c.Game('Nes15.nes', nrom)), 8192 + 3 * 24576)
 

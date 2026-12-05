@@ -65,5 +65,22 @@ int main(void)
     assert(NesRom_Parse(h, -1, &i) == ESP_ERR_NOT_SUPPORTED);
     h[0] = 'X';
     assert(NesRom_Parse(h, -1, &i) == ESP_ERR_INVALID_RESPONSE);
+    /* UNROM 512 (30) and Action 53 (28): iNES 1.0 says nothing about CHR RAM, so they load. */
+    Header(h, 32, 0, 0xe2, 0x10);
+    assert(NesRom_Parse(h, -1, &i) == ESP_OK && i.Mapper == 30 && i.Battery && i.ChrRamBytes == 0);
+    Header(h, 32, 0, 0xc0, 0x10);
+    assert(NesRom_Parse(h, -1, &i) == ESP_OK && i.Mapper == 28);
+    /* NES 2.0 CHR RAM: 8 KiB (shift 7) loads, 32 KiB (shift 9) is more than the core has. */
+    Header(h, 32, 0, 0xe0, 0x18); h[11] = 0x07;
+    assert(NesRom_Parse(h, -1, &i) == ESP_OK && i.ChrRamBytes == 8192);
+    h[11] = 0x09;
+    assert(NesRom_Parse(h, -1, &i) == ESP_ERR_NOT_SUPPORTED && i.Mapper == 30 && i.ChrRamBytes == 32768);
+    assert(NesRom_MapperSupported(i.Mapper) && NesRom_ChrRamTooBig(i.Mapper, i.ChrRamBytes));
+    /* The guard is only for the boards that bank CHR RAM; a 32 KiB UxROM header still loads. */
+    Header(h, 8, 0, 0x20, 0x08); h[11] = 0x09;
+    assert(NesRom_Parse(h, -1, &i) == ESP_OK && i.Mapper == 2);
+    /* BNROM (34) is not in the core: the error screen names the mapper. */
+    Header(h, 8, 0, 0x20, 0x20);
+    assert(NesRom_Parse(h, -1, &i) == ESP_ERR_NOT_SUPPORTED && i.Mapper == 34 && !NesRom_MapperSupported(34));
     return 0;
 }

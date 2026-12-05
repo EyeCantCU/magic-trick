@@ -35,13 +35,18 @@ T65 goes in as the GHDL netlist (like the Lynx core), not through Gowin's VHDL f
 ### What gen_rtl.py changes relative to upstream (besides the probe's Gowin fixes)
 * **PPU**: OAM + secondary OAM in one block-RAM port (the probe's rewrite: no extra sprites, no
   OAM-row-corruption emulation, 32-byte secondary OAM); composite-video generator removed.
-* **cart/mappers**: only MMC1, Mapper28 (0/2/3/7/…), MMC2, MMC3, MMC4, Mapper66 (11/66/…),
+* **cart/mappers**: only MMC1, Mapper28 (0/2/3/7/28/…), Mapper30 (UNROM 512), MMC2, MMC3, MMC4, Mapper66 (11/66/…),
   Mapper69 (no 5B audio), Mapper71, VRC24 (21/22/23/25) + vrcIRQ; `tri0/tri1` buses → explicit
   OR/AND merges, mapper `inout *_b` ports → outputs.
 * **APU**: square/triangle/noise channel state added to the savestate bus (indices 20–23, 25).
   Upstream does not save it, so after a load notes were held/cut and phases differed.
 * **T65**: the 2-cycle reset synchronizer is released immediately during a savestate load.
   Upstream resumed a loaded state 2 CPU cycles late relative to PPU/APU.
+* **Mapper30 (UNROM 512)**: upstream module unchanged. The board has 8 KiB of CHR RAM (`chrram`, BSRAM 50/56 used),
+  so the two CHR bank bits are ignored; the MCU refuses NES 2.0 headers asking for more than 8 KiB on mappers 28/30.
+  Flash self-writes (battery bit) land in the PRG ROM region and are dropped (`!cpu_is_rom`): those games play
+  without keeping flash saves. Sim: 240pee relabelled mapper 30 gives the same video/audio hash as mapper 2;
+  Holy Mapperel M2 relabelled 30 passes (0000, no PRG RAM, as on a real UNROM 512).
 * **Mapper69 (FME-7)**: a write to the IRQ control register ($D) now acknowledges the IRQ (as on
   the real chip). Upstream kept it pending while enabled; Holy Mapperel's FME-7 test hung in an IRQ storm.
 * **nes.sv**: composite board removed; outputs `cpu_rom_hint` (PRG prefetch) and `ppu_dot` added.

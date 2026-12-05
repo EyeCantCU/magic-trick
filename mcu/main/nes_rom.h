@@ -40,13 +40,23 @@ typedef struct {
     uint32_t PrgBytes, ChrBytes;
     uint32_t DataOffset;  /* PRG ROM's offset in the file (header + trainer) */
     uint8_t RamShifts, ChrRamShifts;
+    uint32_t ChrRamBytes; /* CHR RAM a NES 2.0 header asks for (0 = not stated) */
     bool Battery;
 } NesRomInfo_t;
+
+/* The core has 8 KiB of CHR RAM (block RAM is nearly full). Boards that bank CHR RAM in
+ * homebrew (Action 53 / mapper 28, UNROM 512 / mapper 30) are refused when their NES 2.0
+ * header asks for more, instead of starting with broken graphics. */
+enum { kNesChrRamLimit = 8192 };
+static inline bool NesRom_ChrRamTooBig(uint16_t Mapper, uint32_t ChrRamBytes)
+{
+    return (Mapper == 28 || Mapper == 30) && ChrRamBytes > kNesChrRamLimit;
+}
 
 /* Mappers the core implements (FEASIBILITY.md / nes-work README). */
 static inline bool NesRom_MapperSupported(uint16_t Mapper)
 {
-    static const uint16_t Supported[] = {0, 1, 2, 3, 4, 7, 9, 10, 11, 21, 22, 23, 25, 66, 69, 71};
+    static const uint16_t Supported[] = {0, 1, 2, 3, 4, 7, 9, 10, 11, 21, 22, 23, 25, 28, 30, 66, 69, 71};
     for (size_t i = 0; i < sizeof(Supported) / sizeof(Supported[0]); ++i)
         if (Supported[i] == Mapper) return true;
     return false;
@@ -70,6 +80,7 @@ static inline esp_err_t NesRom_Parse(const uint8_t Header[kNesHeaderSize], long 
         ChrUnits |= (uint32_t)(Header[9] >> 4) << 8;
         pInfo->RamShifts = Header[10];
         pInfo->ChrRamShifts = Header[11];
+        if (Header[11] & 0x0f) pInfo->ChrRamBytes = 64u << (Header[11] & 0x0f);
     } else {
         pInfo->RamShifts = 0x07;
         /* Old dumps carry text ("DiskDude!") in bytes 7-15: use the upper
@@ -94,6 +105,7 @@ static inline esp_err_t NesRom_Parse(const uint8_t Header[kNesHeaderSize], long 
     if (FileSize >= 0 && (uint32_t)FileSize < pInfo->DataOffset + pInfo->PrgBytes + pInfo->ChrBytes)
         return ESP_ERR_INVALID_SIZE;
     if (!NesRom_MapperSupported(Mapper)) return ESP_ERR_NOT_SUPPORTED;
+    if (ChrUnits == 0 && NesRom_ChrRamTooBig(Mapper, pInfo->ChrRamBytes)) return ESP_ERR_NOT_SUPPORTED;
     return ESP_OK;
 }
 

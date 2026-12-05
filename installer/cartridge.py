@@ -108,7 +108,9 @@ def check_name(name):
 
 
 # Mappers the Chromatic's NES core runs (mcu/main/nes_rom.h).
-NES_MAPPERS = {0, 1, 2, 3, 4, 7, 9, 10, 11, 21, 22, 23, 25, 66, 69, 71}
+NES_MAPPERS = {0, 1, 2, 3, 4, 7, 9, 10, 11, 21, 22, 23, 25, 28, 30, 66, 69, 71}
+# The core has 8 KiB of CHR RAM; Action 53 (28) and UNROM 512 (30) games that ask for more are refused.
+NES_CHR_RAM_LIMIT, NES_CHR_RAM_BANKED = 8192, {28, 30}
 
 
 def nes_problem(data):
@@ -129,6 +131,9 @@ def nes_problem(data):
         return 'the file is shorter than its header says'
     if mapper not in NES_MAPPERS:
         return 'mapper %d is not supported' % mapper
+    chr_ram = 64 << (data[11] & 0x0f) if nes2 and data[11] & 0x0f else 0
+    if not chr_ and mapper in NES_CHR_RAM_BANKED and chr_ram > NES_CHR_RAM_LIMIT:
+        return 'it needs %d KB of CHR RAM and the Chromatic has %d KB' % (chr_ram // 1024, NES_CHR_RAM_LIMIT // 1024)
     return None
 
 
