@@ -3,16 +3,16 @@ import hashlib, json, os, re, struct, subprocess, sys, threading, time
 from pathlib import Path
 import fpga
 
-RELEASE = '1.0.0-beta.13'          # firmware this installer installs
-INSTALLER_VERSION = '1.0.0-beta.23'
+RELEASE = '1.0.0-beta.14'          # firmware this installer installs
+INSTALLER_VERSION = '1.0.0-beta.24'
 FIRMWARE_DIR = Path(getattr(sys, '_MEIPASS', Path(__file__).parent)) / 'firmware'
 IMAGES = {
-    'mcu': ('magic-trick-1.0.0-beta.13-mcu.bin', '1e5035f9434e322090b1355e20cea583a7e2a3947797a3c3042677a61c2266a4'),
+    'mcu': ('magic-trick-1.0.0-beta.14-mcu.bin', 'a3233c6da16a39a34de7b07b729bba5ce7bad2c5d2a968e72db839b31df99bba'),
     'table_three_systems': ('partition-table-three-systems.bin', '20e934b5a603f40f0851baf5e5037dd36f9f1c4c2f413f6ca47757de986203a6'),
     'table_stock': ('partition-table-stock.bin', '7f00b6c042a89b15b0cac534f82ed988caf29278ff5700b0c511eb1b5bb7c820'),
     'fpga_gb': ('magic-trick-gb-gbc.fs', '6d3bf3dabc947fc4865ce8e749426afea3888d18040bc772ff284a4b62ff33bc'),
     'fpga_gg': ('magic-trick-game-gear.fs', 'cab3919d8fe2332053e6353e4e1fd6d770fc650730ae558601a0f426f1af1f3c'),
-    'fpga_nes': ('magic-trick-nes.fs', 'd7a3f53837bbe57aa5894886845765949781c9e5a09e73630f6d0321bbdd003d'),
+    'fpga_nes': ('magic-trick-nes.fs', 'b7cafbfb72855cf94b85f5e34d81f045f5ea8a30aca91f5fe4f190be0532c1fe'),
     'fpga_lynx': ('magic-trick-lynx.fs', '9dc68edd11b90f21625764439e84c81f8eee1f69485b16faabbaf0b3653d9518'),
     'fpga_chromagic': ('chromagic-1.0.1-fpga.fs', '79791d915060a9898c9be6adc7ab22f298cbea9619c6bb765b8667db62c337a2'),
 }
