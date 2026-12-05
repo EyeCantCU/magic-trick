@@ -800,10 +800,20 @@ static int FlashCommand(int argc, char **argv)
 }
 
 static bool LynxCoreLoaded(void) { return CoreSwitch_IsCore(kCoreSystem_Lynx); }
+/* USB TRANSFERS stops the running game, and a stopped NES core holds its video bridge in reset, so the
+ * screen showed garbage until the next game (reported 2026-12-05 in Super Mario Bros.). Like the Lynx
+ * core (no USB at all), the NES core keeps its game and the menu says why instead. */
+static bool NesCoreLoaded(void) { return CoreSwitch_IsCore(kCoreSystem_NES); }
+static bool NoUsbCoreLoaded(void) { return LynxCoreLoaded() || NesCoreLoaded(); }
+static const char *NoUsbText(void)
+{
+    return LynxCoreLoaded() ? "NO USB WHILE\nA LYNX GAME\nIS LOADED"
+         : NesCoreLoaded()  ? "NO USB WHILE\nAN NES GAME\nIS LOADED" : NULL;
+}
 
 esp_err_t PCBackup_Init(void)
 {
-    PCBackupMode_RegisterUnavailable(LynxCoreLoaded);
+    PCBackupMode_RegisterUnavailable(NoUsbText);
     Gate = xSemaphoreCreateMutexStatic(&GateStorage);
     if (Gate == NULL)
     {
@@ -827,10 +837,10 @@ bool PCBackup_IsEnabled(void)
     portENTER_CRITICAL(&WirelessLock);
     const bool Wireless = WirelessOwned;
     portEXIT_CRITICAL(&WirelessLock);
-    /* USB TRANSFERS has no effect while the Lynx core (which has no USB) is
-     * loaded: otherwise the keepalive keeps asserting PC mode during a Lynx game
+    /* USB TRANSFERS has no effect while the Lynx or NES core is loaded (see
+     * NoUsbCoreLoaded): otherwise the keepalive keeps asserting PC mode during such a game
      * and Wi-Fi Files reports "BUSY: STOP USB TRANSFERS". */
-    return Wireless || (PCBackupMode_GetState() == kPCBackupModeState_On && !LynxCoreLoaded());
+    return Wireless || (PCBackupMode_GetState() == kPCBackupModeState_On && !NoUsbCoreLoaded());
 }
 
 esp_err_t PCBackup_BeginWireless(void)

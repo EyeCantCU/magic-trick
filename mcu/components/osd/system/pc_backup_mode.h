@@ -19,4 +19,6 @@ PCBackupModeState_t PCBackupMode_GetState(void);
 OSD_Result_t PCBackupMode_ApplySetting(const SettingValue_t *pValue);
 void PCBackupMode_RegisterOnUpdateCb(fnOnUpdateCb_t Callback);
 /* True while USB transfers can't work (the Atari Lynx core has no USB). */
-void PCBackupMode_RegisterUnavailable(bool (*IsUnavailable)(void));
+/* Returns the text shown in place of the toggle while the loaded core can't do USB TRANSFERS
+ * (three short lines), or NULL when it can. */
+void PCBackupMode_RegisterUnavailable(const char *(*UnavailableText)(void));
