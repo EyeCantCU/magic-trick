@@ -9,7 +9,7 @@
 #include "nvs.h"
 static uint8_t ROM[32768], Blob[272], Pending[272];
 static size_t BlobSize, PendingSize;
-static bool Stored, NvsFail, Mounted, UnmountFail;
+static bool Stored, NvsFail, Mounted, UnmountFail, PendingErase;
 static unsigned Writes;
 static sdmmc_card_t Card;
 static void Put(uint8_t *P,uint32_t V) { for(unsigned I=0;I<4;++I) P[I]=V>>(I*8); }
@@ -17,8 +17,9 @@ esp_err_t SDCard_Mount(sdmmc_card_t **Out) { assert(!Mounted); Mounted=true; *Ou
 esp_err_t SDCard_Unmount(sdmmc_card_t *C) { assert(Mounted && C==&Card); Mounted=false; return UnmountFail?ESP_FAIL:ESP_OK; }
 esp_err_t nvs_open(const char *N,nvs_open_mode_t M,nvs_handle_t *H) { assert(!strcmp(N,"cheats")); *H=1; return ESP_OK; }
 esp_err_t nvs_get_blob(nvs_handle_t H,const char *Key,void *B,size_t *Size) { assert(H==1 && Key[0]=='c' && *Size>=272); if(!Stored) return ESP_ERR_NVS_NOT_FOUND; memcpy(B,Blob,BlobSize); *Size=BlobSize; return ESP_OK; }
-esp_err_t nvs_set_blob(nvs_handle_t H,const char *Key,const void *B,size_t Size) { assert(H==1 && Key[0]=='c' && Size==272 && !Mounted); memcpy(Pending,B,Size); PendingSize=Size; return ESP_OK; }
-esp_err_t nvs_commit(nvs_handle_t H) { assert(H==1); if(NvsFail) return ESP_FAIL; memcpy(Blob,Pending,PendingSize); BlobSize=PendingSize; Stored=true; ++Writes; return ESP_OK; }
+esp_err_t nvs_set_blob(nvs_handle_t H,const char *Key,const void *B,size_t Size) { assert(H==1 && Key[0]=='c' && Size>=17 && Size<=272 && !Mounted); memcpy(Pending,B,Size); PendingSize=Size; PendingErase=false; return ESP_OK; }
+esp_err_t nvs_erase_key(nvs_handle_t H,const char *Key) { assert(H==1 && Key[0]=='c' && !Mounted); if(!Stored) return ESP_ERR_NVS_NOT_FOUND; PendingErase=true; return ESP_OK; }
+esp_err_t nvs_commit(nvs_handle_t H) { assert(H==1); if(NvsFail) return ESP_FAIL; if(PendingErase) { Stored=false; PendingErase=false; } else { memcpy(Blob,Pending,PendingSize); BlobSize=PendingSize; Stored=true; } ++Writes; return ESP_OK; }
 void nvs_close(nvs_handle_t H) { assert(H==1); }
 static const char *Rom=CHEAT_ROM_ROOT "Game.gb", *Pack=CHEAT_PACK_ROOT "Game.gb.cmc";
 static void Write(const char *Path,const void *Data,size_t N) { FILE *F=fopen(Path,"wb"); assert(F && fwrite(Data,1,N,F)==N && !fclose(F)); }
@@ -43,6 +44,7 @@ int main(void) {
     assert(Cheats_Menu(kCheatOpen,Rom,0,&V)==ESP_OK && V.Count==4 && V.Enabled==0);
     assert(Cheats_Prepare(Rom,F,&P)==ESP_OK && !P.Count); Cheats_Free(&P);
     assert(Cheats_Menu(kCheatToggle,NULL,1,&V)==ESP_OK && V.Enabled==1 && Writes==1);
+    assert(BlobSize==17 && !memcmp(Blob,"CMS2",4));   /* 3 options: one byte of bits, not 256 */
     assert(Cheats_Badge(Rom,&Badge)==ESP_OK && Badge.Available && Badge.Enabled && Writes==1);
     Cheats_Close(); assert(Cheats_Menu(kCheatOpen,Rom,0,&V)==ESP_OK && V.Enabled==1);
     assert(!fseek(F,123,SEEK_SET)); assert(Cheats_Prepare(Rom,F,&P)==ESP_OK && P.Count==1 && ftell(F)==123);
@@ -56,13 +58,14 @@ int main(void) {
     assert(Cheats_Menu(kCheatView,NULL,1,&V)==ESP_OK && V.Enabled==1);
     assert(Cheats_Menu(kCheatToggle,NULL,3,&V)==ESP_OK && V.Enabled==2);
     assert(Cheats_Prepare(Rom,F,&P)==ESP_OK && P.Count==2 && P.Patches[0].Offset==0x200 && P.Patches[1].Offset==0x2400); Cheats_Free(&P);
-    assert(Cheats_Menu(kCheatDisableAll,NULL,0,&V)==ESP_OK && V.Enabled==0);
+    assert(Cheats_Menu(kCheatDisableAll,NULL,0,&V)==ESP_OK && V.Enabled==0 && !Stored);   /* nothing on: no record */
+    Cheats_Close(); assert(Cheats_Menu(kCheatOpen,Rom,0,&V)==ESP_OK && V.Enabled==0);
     unsigned Prior=Writes; assert(Cheats_Menu(kCheatDisableAll,NULL,0,&V)==ESP_OK && Writes==Prior);
     assert(Cheats_Menu(kCheatToggle,NULL,1,&V)==ESP_OK);
-    Blob[268]^=1; assert(Cheats_Prepare(Rom,F,&P)==ESP_ERR_INVALID_CRC && !P.Count); Blob[268]^=1;
+    Blob[BlobSize-2]^=1; assert(Cheats_Prepare(Rom,F,&P)==ESP_ERR_INVALID_CRC && !P.Count); Blob[BlobSize-2]^=1;
     /* A selection saved by older firmware (CMS1: 48 bytes, 256 bits) still applies. */
     { uint8_t Saved[272]; size_t SavedSize=BlobSize; memcpy(Saved,Blob,sizeof(Saved));
-      uint8_t Old[48]; memcpy(Old,"CMS1",4); memcpy(Old+4,Blob+4,8); memcpy(Old+12,Blob+12,32); Put(Old+44,Cheats_CRC32(0,Old,44));
+      uint8_t Old[48]={0}; memcpy(Old,"CMS1",4); memcpy(Old+4,Blob+4,8); memcpy(Old+12,Blob+12,BlobSize-16); Put(Old+44,Cheats_CRC32(0,Old,44));
       memcpy(Blob,Old,48); BlobSize=48;
       assert(Cheats_Prepare(Rom,F,&P)==ESP_OK && P.Count==1); Cheats_Free(&P);
       Old[44]^=1; memcpy(Blob,Old,48); assert(Cheats_Prepare(Rom,F,&P)==ESP_ERR_INVALID_CRC && !P.Count);

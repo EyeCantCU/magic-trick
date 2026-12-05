@@ -69,30 +69,39 @@ static unsigned EnabledCount(const Header_t *H,const uint8_t *Bits) {
     unsigned N=0; for(unsigned I=0;I<H->Count;++I) N+=Enabled(Bits,I); return N;
 }
 static void Key(const Header_t *H,char K[16]) { snprintf(K,16,"c%08lx",(unsigned long)H->RomCRC); }
-/* Saved selections, per ROM CRC: "CMS2" pack size, pack data CRC, CHEAT_MAX_ENTRIES bits, CRC32 (272
- * bytes, on the heap: the browser worker's stack is 6 KiB). "CMS1" records (256 bits) still read. */
-enum { kSettingsBits = 12, kSettingsSize = 12 + CHEAT_SELECTION_BYTES + 4, kSettingsV1Bytes = 32, kSettingsV1Size = 48 };
+/* Saved selections, per ROM CRC: "CMS2" pack size, pack data CRC, one bit per option (only as many bytes
+ * as the pack needs, up to CHEAT_MAX_ENTRIES bits), CRC32. NVS is small and shared with Wi-Fi and every
+ * setting, so a game with nothing enabled has no record. The buffer is on the heap: the browser worker's
+ * stack is 6 KiB. "CMS1" records (256 bits, 48 bytes) from older firmware still read. */
+enum { kSettingsBits = 12, kSettingsMax = 12 + CHEAT_SELECTION_BYTES + 4, kSettingsV1Bytes = 32, kSettingsV1Size = 48 };
 static esp_err_t Settings(const Header_t *H,uint8_t *Bits,bool Write) {
     char K[16]; Key(H,K); nvs_handle_t Handle;
     if(!Write) memset(Bits,0,CHEAT_SELECTION_BYTES);
     esp_err_t R=nvs_open("cheats",Write?NVS_READWRITE:NVS_READONLY,&Handle);
     if(R!=ESP_OK) return !Write && R==ESP_ERR_NVS_NOT_FOUND ? ESP_OK : R;
-    uint8_t *B=calloc(1,kSettingsSize); size_t Size=kSettingsSize;
+    if(Write && !EnabledCount(H,Bits)) {
+        R=nvs_erase_key(Handle,K); if(R==ESP_ERR_NVS_NOT_FOUND) R=ESP_OK;
+        if(R==ESP_OK) R=nvs_commit(Handle);
+        nvs_close(Handle); return R;
+    }
+    uint8_t *B=calloc(1,kSettingsMax); size_t Size=kSettingsMax;
     if(!B) { nvs_close(Handle); return ESP_ERR_NO_MEM; }
     if(Write) {
+        size_t N=(H->Count+7)/8; if(N<1) N=1; if(N>CHEAT_SELECTION_BYTES) N=CHEAT_SELECTION_BYTES;
+        Size=kSettingsBits+N+4;
         memcpy(B,"CMS2",4); Put32(B+4,H->Size); Put32(B+8,H->DataCRC);
-        memcpy(B+kSettingsBits,Bits,CHEAT_SELECTION_BYTES); Put32(B+kSettingsSize-4,Cheats_CRC32(0,B,kSettingsSize-4));
-        R=nvs_set_blob(Handle,K,B,kSettingsSize); if(R==ESP_OK) R=nvs_commit(Handle);
+        memcpy(B+kSettingsBits,Bits,N); Put32(B+Size-4,Cheats_CRC32(0,B,Size-4));
+        R=nvs_set_blob(Handle,K,B,Size); if(R==ESP_OK) R=nvs_commit(Handle);
     } else {
         R=nvs_get_blob(Handle,K,B,&Size);
         if(R==ESP_ERR_NVS_NOT_FOUND) R=ESP_OK;
         else if(R==ESP_OK) {
-            const bool V2=Size==kSettingsSize && !memcmp(B,"CMS2",4) && U32(B+Size-4)==Cheats_CRC32(0,B,Size-4);
+            const bool V2=Size>=kSettingsBits+1+4 && Size<=kSettingsMax && !memcmp(B,"CMS2",4) && U32(B+Size-4)==Cheats_CRC32(0,B,Size-4);
             const bool V1=Size==kSettingsV1Size && !memcmp(B,"CMS1",4) && U32(B+Size-4)==Cheats_CRC32(0,B,Size-4);
             if(!V1 && !V2) R=ESP_ERR_INVALID_CRC;
             /* A replacement pack changes option order: default off instead of
              * applying the previous selection bits to different cheats. */
-            else if(U32(B+4)==H->Size && U32(B+8)==H->DataCRC) memcpy(Bits,B+kSettingsBits,V2?CHEAT_SELECTION_BYTES:kSettingsV1Bytes);
+            else if(U32(B+4)==H->Size && U32(B+8)==H->DataCRC) memcpy(Bits,B+kSettingsBits,V2?Size-kSettingsBits-4:kSettingsV1Bytes);
         }
     }
     free(B); nvs_close(Handle); return R;
