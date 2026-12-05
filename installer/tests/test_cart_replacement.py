@@ -124,3 +124,24 @@ class ReplaceRom(TestCase):
         with self.assertRaisesRegex(ValueError, "doesn't match"):
             self.write_replacement(verify=False)
         self.assertEqual(self.save.read_bytes(), b'old progress')
+
+
+class ReplaceGameChecks(TestCase):
+    def test_game_gear_and_master_system_rows_take_only_their_own_files(self):
+        import cart_replacement
+        gg = cartridge.Game('Sonic.gg', b'\x01' * 0x8000, None)
+        sms = cartridge.Game('Wonder Boy.sms', b'\x02' * 0x8000, None)
+        with self.assertRaisesRegex(cartridge.CartError, 'Game Gear ROM'):
+            cart_replacement.replace_game(gg, 'Alex Kidd.sms', b'\x03' * 0x8000)
+        with self.assertRaisesRegex(cartridge.CartError, 'Master System ROM'):
+            cart_replacement.replace_game(sms, 'Shinobi.gg', b'\x03' * 0x8000)
+        self.assertEqual(cart_replacement.replace_game(gg, 'Sonic (Rev 1).GG', b'\x03' * 0x8000).name, 'Sonic.gg')
+
+    def test_nes_row_refuses_a_board_the_core_cannot_run(self):
+        import cart_replacement
+        def nes(mapper):
+            return b'NES\x1a\x02\x01' + bytes([(mapper & 0xf) << 4, mapper & 0xf0]) + bytes(8) + bytes(0x8000 + 0x2000)
+        game = cartridge.Game('Contra.nes', nes(2), None)
+        with self.assertRaisesRegex(cartridge.CartError, 'mapper 5 is not supported'):
+            cart_replacement.replace_game(game, 'Castlevania III.nes', nes(5))
+        self.assertEqual(cart_replacement.replace_game(game, 'Contra (Rev A).nes', nes(1)).name, 'Contra.nes')

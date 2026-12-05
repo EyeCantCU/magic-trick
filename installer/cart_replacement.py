@@ -5,11 +5,21 @@ from pathlib import Path
 import cartridge
 
 
+# File types that run the same way. Game Gear and Master System share a core but not a mode, and the row
+# keeps its name (and so its extension), so a .gg row takes only .gg files and a .sms row only .sms files.
+SAME_KIND = [{'.gb', '.gbc'}, {'.gg'}, {'.sms'}, {'.nes'}, {'.lnx', '.lyx', '.o'}]
+
+
 def replace_game(game, filename, data):
-    if cartridge.SYSTEMS.get(Path(filename).suffix.lower()) != game.system:
-        raise cartridge.CartError('Choose a ROM for the same system as the selected game.')
+    new, old = Path(filename).suffix.lower(), Path(game.name).suffix.lower()
+    if not any(new in kind and old in kind for kind in SAME_KIND):
+        raise cartridge.CartError('Choose a %s ROM, the same system as the selected game.' % game.system_name)
     if not data:
         raise cartridge.CartError('The replacement ROM is empty.')
+    if new == '.nes':
+        problem = cartridge.nes_problem(data)
+        if problem:
+            raise cartridge.CartError('The Chromatic can\'t run this NES game: %s.' % problem)
     if game.system == cartridge.SYSTEMS['.gb'] and not cartridge.header_ok(data):
         raise cartridge.CartError('The replacement Game Boy ROM has an invalid header.')
     if data == game.data:
