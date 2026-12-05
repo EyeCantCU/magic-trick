@@ -2,6 +2,8 @@
 
 module emu_system_top
 (
+    input [128:0] gg_code_h,   // GameShark / Action Replay codes (hclk)
+    input gg_clear_h,
     input state_gclk, state_greset, state_request_g, state_load_g, state_import_g,
     output state_busy_g, output state_hold_h, output [31:0] state_status_g,
     output [6:0] state_debug_h,
@@ -585,9 +587,9 @@ module emu_system_top
         .cpu_halt(cpu_halt),
         .DMA_on(DMA_on),
         .hdma_active(hdma_active),
-        .gg_reset(1'd0),
-        .gg_en(1'd0),
-        .gg_code(129'd0),
+        .gg_reset(gg_clear_h),
+        .gg_en(1'd1),
+        .gg_code(gg_code_h),
         .gg_available(),
 
         //serial port

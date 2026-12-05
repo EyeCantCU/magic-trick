@@ -4,10 +4,17 @@
 #include <stddef.h>
 #include <stdio.h>
 typedef struct { uint32_t Offset; uint8_t Original, Value; bool Compare; } CheatPatch_t;
-/* GameGear / Nes: live CPU-address codes for the core's Game Genie engine (Offset = CPU address,
- * Original = compare byte when Compare); otherwise physical ROM byte patches (Game Boy). */
-typedef struct { CheatPatch_t *Patches; size_t Count; bool GameGear, Nes; } CheatPlan_t;
-enum { kCheatGGCodes = 32, kCheatNesCodes = 16 };   /* FPGA CODES table sizes */
+enum { kCheatGGCodes = 32, kCheatNesCodes = 16, kCheatGBRamCodes = 8 };   /* FPGA CODES table sizes */
+/* GameGear / Nes: live CPU-address codes for the core's cheat engine (Offset = CPU address,
+ * Original = compare byte when Compare): Game Genie ROM codes and, on Game Gear, Action Replay RAM
+ * codes ($C000 up, no compare). Game Boy: physical ROM byte patches in Patches (Game Genie), plus
+ * GameShark / Action Replay RAM codes in Ram (CPU address, no compare) for the GB core's engine. */
+typedef struct { CheatPatch_t *Patches; size_t Count; bool GameGear, Nes;
+                 CheatPatch_t Ram[kCheatGBRamCodes]; size_t RamCount; } CheatPlan_t;
+/* Pack patch flags (U16 at +6): 0 plain, 1 compare (Game Gear / NES), 2 Game Boy RAM code. */
+enum { kCheatFlagCompare = 1, kCheatFlagRam = 2 };
+/* RAM a GameShark / Action Replay code may target: cart RAM, work RAM (and echo), OAM, high RAM. */
+static inline bool Cheats_GBRamAddress(uint32_t A) { return (A>=0xa000 && A<=0xfe9f) || (A>=0xff80 && A<=0xfffe); }
 /* Menu functions run only on the serialized browser worker. */
 esp_err_t Cheats_Menu(CheatAction_t Action, const char *RomPath, size_t Selected, CheatView_t *View);
 void Cheats_Close(void);

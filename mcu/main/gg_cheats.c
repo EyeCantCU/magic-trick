@@ -37,7 +37,7 @@ esp_err_t GGCheats_Install(const CheatPlan_t *Plan)
     /* Validate before clearing the old list (the FPGA refuses other addresses too). */
     for(size_t I=0;I<Plan->Count;++I) {
         const uint32_t Address=Plan->Patches[I].Offset;
-        if(Plan->Nes ? (Address<0x8000 || Address>0xffff) : Address>=0xc000)return ESP_ERR_INVALID_ARG;
+        if(Plan->Nes ? (Address<0x8000 || Address>0xffff) : Address>0xffff)return ESP_ERR_INVALID_ARG;
     }
     uint8_t Sequence,Count;bool Busy;
     esp_err_t Result=Status(&Sequence,&Count,&Busy);
@@ -48,6 +48,25 @@ esp_err_t GGCheats_Install(const CheatPlan_t *Plan)
     for(size_t I=0;Result==ESP_OK && I<Plan->Count;++I) {
         const CheatPatch_t *P=&Plan->Patches[I];
         uint8_t Payload[6]={1,P->Offset>>8,P->Offset,P->Original,P->Value,P->Compare};
+        Result=Send(Payload,&Sequence,I+1);
+    }
+    return Result;
+}
+
+esp_err_t GBCheats_Install(const CheatPlan_t *Plan)
+{
+    const size_t Count=Plan ? Plan->RamCount : 0;
+    if(Count>kCheatGBRamCodes)return ESP_ERR_INVALID_ARG;
+    for(size_t I=0;I<Count;++I) if(!Cheats_GBRamAddress(Plan->Ram[I].Offset))return ESP_ERR_INVALID_ARG;
+    uint8_t Sequence,ActualCount;bool Busy;
+    esp_err_t Result=Status(&Sequence,&ActualCount,&Busy);
+    if(Result!=ESP_OK)return Result;
+    if(Busy)return ESP_ERR_INVALID_STATE;
+    const uint8_t Clear[6]={0};
+    Result=Send(Clear,&Sequence,0);
+    for(size_t I=0;Result==ESP_OK && I<Count;++I) {
+        const CheatPatch_t *P=&Plan->Ram[I];
+        uint8_t Payload[6]={1,P->Offset>>8,P->Offset,0,P->Value,0};
         Result=Send(Payload,&Sequence,I+1);
     }
     return Result;

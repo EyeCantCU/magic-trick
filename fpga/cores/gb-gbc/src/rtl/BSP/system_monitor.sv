@@ -7,6 +7,8 @@ module system_monitor(
     output              POWERED_BY_LIPO,
     input reload_allowed,
     output reload_n, reload_hold,
+    output gg_cheat_request,
+    output [47:0] gg_cheat_payload,
     input               clk,
     input               reset,
     input               BTN_A,
@@ -735,4 +737,7 @@ module system_monitor(
         .rx_valid(rx_data_val), .rx_address(rx_address), .rx_length(rx_length), .rx_data(rx_data),
         .reload_n(reload_n), .hold_core(reload_hold), .boot_address(core_boot_address));
     SAMB #(.MODE(2'b00)) u_core_boot(.LOAD(1'b1), .SPIAD(core_boot_address), .ADWSEL(1'b0));
+    // RAM cheat codes from the MCU (UART 0x12), as in the Game Gear core.
+    assign gg_cheat_request = rx_data_val && rx_address==7'h12 && rx_length==6;
+    assign gg_cheat_payload = rx_data[47:0];
 endmodule

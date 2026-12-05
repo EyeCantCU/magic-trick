@@ -937,6 +937,7 @@ module top #(parameter ISSIMU=0)
                         end
                     end
                     VIRTUAL_CART_STATUS: ;
+                    7'h30: virtual_response_data <= gg_cheat_status_g;
                     VIRTUAL_STATE_STATUS: virtual_response_data<=state_status_g;
                     VIRTUAL_STATE_DEBUG: virtual_response_data<=32'h53440000 | {20'd0,state_debug_sync_g};
                     VIRTUAL_STATE_SAVE, VIRTUAL_STATE_LOAD, VIRTUAL_STATE_IMPORT: begin
@@ -1220,7 +1221,17 @@ module top #(parameter ISSIMU=0)
         .q_b(qspi_cart_read_data)
     );
 
+    // GameShark / Action Replay codes: loaded while the core is stopped, read back with cart command 0x30.
+    wire gg_cheat_request,gg_clear_h;
+    wire [47:0] gg_cheat_payload;
+    wire [128:0] gg_code_h;
+    wire [31:0] gg_cheat_status_g;
+    gg_cheat_loader #(.MAX_CODES(8'd8)) u_gg_cheat_loader(.gclk(gClk),.xclk(hClk),.reset(~lock_o),
+        .allowed(!virtual_enable_g && !virtual_start_pending_g && !cart_maintenance_request_g && !core_reload_hold_g),
+        .request(gg_cheat_request),.payload(gg_cheat_payload),.status(gg_cheat_status_g),
+        .code_x(gg_code_h),.clear_x(gg_clear_h));
     emu_system_top u_emu_system_top(
+        .gg_code_h(gg_code_h),.gg_clear_h(gg_clear_h),
         .state_gclk(gClk),.state_greset(~lock_o),.state_request_g(state_request_g),
         .state_load_g(cart_request_value[6:0]==VIRTUAL_STATE_LOAD),
         .state_import_g(cart_request_value[6:0]==VIRTUAL_STATE_IMPORT),
@@ -1522,6 +1533,7 @@ module top #(parameter ISSIMU=0)
     assign LCD_PWM = LCD_PWM_monitor & panelSettled & ~core_reload_hold_g;
 
     system_monitor u_system_monitor(
+        .gg_cheat_request(gg_cheat_request), .gg_cheat_payload(gg_cheat_payload),
         .appear_off(appear_off),
         .VERSION_DET(VERSION_DET),
         .POWERED_BY_LIPO(),

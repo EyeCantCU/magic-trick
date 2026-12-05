@@ -80046,7 +80046,7 @@ module system
     gamegenie (
     .clk(clk_sys),
     .reset(GG_RESET),
-    .enable(n112 & ~mreq_n & ~rd_n & (a < 16'hc000)),
+    .enable(n112 & ~mreq_n & ~rd_n),
     .addr_in(a),
     .data_in(d_out),
     .code(GG_CODE),

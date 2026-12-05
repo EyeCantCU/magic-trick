@@ -2169,6 +2169,14 @@ static esp_err_t RunLoad(const char *pPath)
         if (CoreSwitch_IsCore(Info.Nes ? kCoreSystem_NES : kCoreSystem_GG)) Result=GGCheats_Install(&Cheats);
         else if(Cheats.Count) Result=ESP_ERR_NOT_SUPPORTED;
         if(Result!=ESP_OK) goto Cleanup;
+    } else if (!Info.Lynx) {
+        /* GameShark / Action Replay codes go to the Game Boy core's engine, replaced on every launch.
+         * A Game Boy core without the engine (an older install) still runs games that use none. */
+        const esp_err_t Codes = CoreSwitch_IsCore(kCoreSystem_GB) ? GBCheats_Install(&Cheats) : ESP_ERR_NOT_SUPPORTED;
+        if (Codes != ESP_OK) {
+            printf("GB_CHEATS install=%s ram_codes=%u\n", esp_err_to_name(Codes), (unsigned)Cheats.RamCount);
+            if (Cheats.RamCount) { Result = Codes; goto Cleanup; }
+        }
     }
     Result = UploadSave(pPath, &Info, SelectedSavePath);
     if (Result != ESP_OK) goto Cleanup;
@@ -2376,6 +2384,8 @@ esp_err_t VirtualCart_Stop(void)
     {
         SetActive(false);
         ClearActiveSave();
+        /* A physical cart played next must not inherit the SD game's GameShark codes. */
+        if (CoreSwitch_IsCore(kCoreSystem_GB)) (void)GBCheats_Install(NULL);
     }
 
 Cleanup:

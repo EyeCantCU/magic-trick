@@ -102,4 +102,34 @@ class Cheats(unittest.TestCase):
         rom[0xa17]=0
         with self.assertRaisesRegex(ValueError,'compare'):m.gg_codes(rom,'00A-177-C49')
 
+    def test_gameshark(self):
+        # TT VV LL HH: 916412CB = keep 0x64 at $CB12 (GBC work RAM bank 1); flag 2 = Game Boy RAM code.
+        self.assertEqual(m.gs_codes('916412CB'),[(0xcb12,0,0x64,2)])
+        self.assertEqual(m.gs_codes('010A62D1+01FF80FF'),[(0xd162,0,0x0a,2),(0xff80,0,0xff,2)])
+        self.assertTrue(m.is_gameshark('010A62D1 + 01FF80FF'))
+        self.assertFalse(m.is_gameshark('00A-17B-C49'))
+        with self.assertRaisesRegex(ValueError,'not a RAM code'): m.gs_codes('01FF0040')   # $4000 is ROM
+        with self.assertRaisesRegex(ValueError,'not a RAM code'): m.gs_codes('010140FF')   # $FF40 is I/O
+        with self.assertRaisesRegex(ValueError,'bank 3'): m.gs_codes('930512D1')           # banked $D000-$DFFF
+        self.assertEqual(m.gs_codes('931212CB'),[(0xcb12,0,0x12,2)])                      # bank 0 area: fine
+        with self.assertRaisesRegex(ValueError,'type'): m.gs_codes('A10512CB')
+        with self.assertRaisesRegex(ValueError,'conflicting'): m.gs_codes('010512CB+010612CB')
+        with self.assertRaisesRegex(ValueError,'more than 8'): m.gs_codes('+'.join('01%02X%02XC0' % (i,i) for i in range(9)))
+        blob=m.encode(self.rom(),[('Infinite Health',m.gs_codes('916412CB')),('ROM patch',[(0x4a17,0xc8,0)])])
+        self.assertEqual(m.HEADER.unpack(blob[:32])[1],1)
+        self.assertEqual(m.PATCH.unpack(blob[-16:-8]),(0xcb12,0,0x64,2))
+        self.assertEqual(m.PATCH.unpack(blob[-8:]),(0x4a17,0xc8,0,0))
+        self.assertEqual(m.identity('Game (USA) (GameShark)'),m.identity('Game (USA)'))
+        self.assertEqual(m.identity('Game (World) (Action Replay)'),m.identity('Game (World)'))
+    def test_gamegear_action_replay(self):
+        # 00AA-AAVV: 00C5-3809 = keep 0x09 at $C538, no compare byte (flag 0).
+        self.assertEqual(m.gg_ar_codes('00C5-3809'),[(0xc538,0,9,0)])
+        self.assertTrue(m.is_gg_action_replay('00C5-3809'))
+        self.assertFalse(m.is_gg_action_replay('00A-177-C49'))
+        self.assertFalse(m.is_gg_action_replay('00C4-C1XX'))                               # user-chosen value
+        with self.assertRaisesRegex(ValueError,'not a RAM code'): m.gg_ar_codes('0012-3409')
+        rom=bytearray(65536);rom[0x7ff0:0x7ff8]=b'TMR SEGA';rom[0x7fff]=0x60
+        blob=m.encode(rom,[('Infinite Lives',m.gg_ar_codes('00C5-3809'))],gamegear=True)
+        self.assertEqual(m.PATCH.unpack(blob[-8:]),(0xc538,0,9,0))
+
 if __name__=='__main__': unittest.main()

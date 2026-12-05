@@ -19,7 +19,7 @@ def apply(dst,root):
     p=dst/'emu_system_top.v';s=p.read_text().replace('    input               hclk,','    input [128:0] gg_code_x,\n    input gg_clear_x,\n    input               hclk,',1)
     s=s.replace('gg_board_core core(.clk(xclk),','gg_board_core core(.gg_code(gg_code_x), .gg_clear(gg_clear_x), .clk(xclk),');p.write_text(s)
     p=dst/'gg_board_core.sv';s=p.read_text().replace(' input clk, reset_n, rom_ready, quiesce,',' input [128:0] gg_code,\n input gg_clear,\n input clk, reset_n, rom_ready, quiesce,').replace(".GG_CODE('0)",'.GG_CODE(gg_code)').replace(".GG_RESET('0)",'.GG_RESET(gg_clear)');p.write_text(s)
-    p=dst/'gg_system.v';s=p.read_text();assert s.count('.enable(n112)')==1;s=s.replace('.enable(n112)',".enable(n112 & ~mreq_n & ~rd_n & (a < 16'hc000))");p.write_text(s)
+    p=dst/'gg_system.v';s=p.read_text();assert s.count('.enable(n112)')==1;s=s.replace('.enable(n112)',".enable(n112 & ~mreq_n & ~rd_n)")   # ROM Game Genie and RAM Action Replay codes;p.write_text(s)
     p=dst/'src/rtl/BSP/system_monitor.sv';s=p.read_text().replace('module system_monitor(','module system_monitor(\n    output gg_cheat_request,\n    output [47:0] gg_cheat_payload,',1)
     s=s.replace('endmodule',"    assign gg_cheat_request = rx_data_val && rx_address==7'h12 && rx_length==6;\n    assign gg_cheat_payload = rx_data[47:0];\nendmodule");p.write_text(s)
     p=dst/'src/top.v';s=p.read_text();s=s.replace('    wire core_reload_hold_g;', '''    wire gg_cheat_request,gg_clear_x;

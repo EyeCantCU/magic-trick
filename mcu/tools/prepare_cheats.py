@@ -128,6 +128,66 @@ def gg_codes(rom, text):
         raise ValueError('GG code limit')
     return [(address,*item) for address,item in sorted(result.items())]
 
+GB_RAM_CODES = 8   # GameShark / Action Replay codes the Game Boy core holds (esp32t/src/rtl/EMU/CORE/cheatcodes.sv)
+GAMESHARK = re.compile(r'[0-9A-Fa-f]{8}')
+GG_ACTION_REPLAY = re.compile(r'00([0-9A-Fa-f]{2})-?([0-9A-Fa-f]{2})([0-9A-Fa-f]{2})')
+
+def code_tokens(text):
+    return [t for t in re.split(r'[+,;\s]+', text.strip()) if t]
+
+def is_gameshark(text):
+    tokens = code_tokens(text)
+    return bool(tokens) and all(GAMESHARK.fullmatch(t) for t in tokens)
+
+def gs_codes(text):
+    """Game Boy GameShark / Action Replay (same Datel format): TT VV LL HH = write VV to $HHLL, held by
+    the Game Boy core's cheat engine. TT 01 = plain, 9x = Game Boy Color work RAM bank x. The engine
+    matches the address only, so $D000-$DFFF codes for banks 2-7 would hit every bank: rejected."""
+    tokens = code_tokens(text)
+    if not tokens or not all(GAMESHARK.fullmatch(t) for t in tokens):
+        raise ValueError('unsupported code format')
+    result = {}
+    for token in tokens:
+        kind, value, low, high = bytes.fromhex(token)
+        address = high << 8 | low
+        if kind != 0x01 and kind >> 4 != 9:
+            raise ValueError('unsupported GameShark code type %02X' % kind)
+        if not (0xA000 <= address <= 0xFE9F or 0xFF80 <= address <= 0xFFFE):
+            raise ValueError('not a RAM code')
+        if kind >> 4 == 9 and 0xD000 <= address <= 0xDFFF and kind & 15 > 1:
+            raise ValueError('Game Boy Color work RAM bank %d code' % (kind & 15))
+        if address in result and result[address] != value:
+            raise ValueError('conflicting codes within one option')
+        result[address] = value
+    if len(result) > GB_RAM_CODES:
+        raise ValueError('more than %d GameShark codes in one option' % GB_RAM_CODES)
+    return [(address, 0, value, 2) for address, value in sorted(result.items())]
+
+def is_gg_action_replay(text):
+    tokens = code_tokens(text)
+    return bool(tokens) and all(GG_ACTION_REPLAY.fullmatch(t) for t in tokens)
+
+def gg_ar_codes(text):
+    """Game Gear Action Replay: 00AA-AAVV = keep VV at $AAAA (RAM, $C000 up), no compare byte. Held by
+    the Game Gear core's cheat engine with the Game Genie codes. Values written as XX are skipped."""
+    tokens = code_tokens(text)
+    if not tokens:
+        raise ValueError('unsupported code format')
+    result = {}
+    for token in tokens:
+        m = GG_ACTION_REPLAY.fullmatch(token)
+        if not m:
+            raise ValueError('unsupported code format')
+        address, value = int(m[1] + m[2], 16), int(m[3], 16)
+        if address < 0xC000:
+            raise ValueError('not a RAM code')
+        if address in result and result[address] != value:
+            raise ValueError('conflicting codes within one option')
+        result[address] = value
+    if len(result) > 32:
+        raise ValueError('GG code limit')
+    return [(address, 0, value, 0) for address, value in sorted(result.items())]
+
 NES_LETTERS = 'APZLGITYEOXUKSVN'
 NES_CODE = re.compile(r'[APZLGITYEOXUKSVN]{6}(?:[APZLGITYEOXUKSVN]{2})?')
 NES_MAX_CODES = 16   # FPGA CODES table in the NES core (rtl/gen/cheatcodes.sv)
@@ -192,7 +252,7 @@ REGIONS = {'usa', 'japan', 'europe', 'world', 'korea', 'asia', 'australia', 'bra
            'germany', 'italy', 'spain', 'sweden', 'netherlands', 'uk', 'hong kong', 'taiwan', 'scandinavia'}
 
 def tag_groups(name):
-    name = re.sub(r'\s*\(Game Genie\)$', '', name, flags=re.I)
+    name = re.sub(r'\s*\((?:Game Genie|GameShark|Action Replay)\)$', '', name, flags=re.I)
     return [g for g in re.findall(r'\(([^)]*)\)', name)
             if g.casefold() not in ('sgb enhanced', 'gb compatible', 'rumble version') and not LANGUAGES.fullmatch(g.strip())]
 
@@ -229,7 +289,7 @@ def encode(rom, entries, gamegear=False, nes=False):
         names += ENTRY.pack(ascii_name.encode(), len(body)//PATCH.size, len(values), 0)
         for item in values:
             offset, original, value = item[:3]
-            body += PATCH.pack(offset, original, value, item[3] if gamegear or nes else 0)
+            body += PATCH.pack(offset, original, value, item[3] if len(item) > 3 else 0)   # flags: 1 compare, 2 GB RAM code
     payload = names + body
     return HEADER.pack(b'CMCH', 3 if nes else 2 if gamegear else 1, len(rom), zlib.crc32(rom), len(entries), len(body)//PATCH.size, zlib.crc32(payload), 0) + payload
 
@@ -238,10 +298,12 @@ def prepare(rom_root, database, output):
     for system, directory in [('GB', 'Nintendo - Game Boy'), ('GBC', 'Nintendo - Game Boy Color'), ('GG', 'Sega - Game Gear'),
                               ('NES', 'Nintendo - Nintendo Entertainment System')]:
         # NES: most Game Genie codes are in the plain "<game> (<region>).cht" files, mixed with RAM
-        # codes (rejected per option below); Action Replay and rumble files hold no Game Genie codes.
-        pattern = '*.cht' if system == 'NES' else '* (Game Genie).cht'
-        for path in sorted((database/'cht'/directory).glob(pattern)):
-            if re.search(r'\((?:Action Replay|Rumbles)\)', path.stem, re.I):
+        # codes (rejected per option below); NES Action Replay files are RAM codes the NES core can't
+        # hold. Game Boy: Game Genie (ROM patches) and GameShark / Action Replay (RAM codes) files.
+        # Game Gear: Game Genie and Action Replay (RAM) files.
+        patterns = ['*.cht'] if system == 'NES' else ['* (Game Genie).cht', '* (GameShark).cht', '* (Action Replay).cht']
+        for path in sorted(p for pattern in patterns for p in (database/'cht'/directory).glob(pattern)):
+            if re.search(r'\(Rumbles\)', path.stem, re.I) or (system == 'NES' and re.search(r'\(Action Replay\)', path.stem, re.I)):
                 continue
             index.setdefault((system, identity(path.stem)), []).append(path)
             if system == 'NES':
@@ -275,7 +337,10 @@ def prepare(rom_root, database, output):
                 try:
                     if LIVE_TOGGLE.search(e['desc']):
                         raise ValueError('requires live toggling/input; restart-only unsupported')
-                    values = nes_codes(rom,e['code']) if nes else gg_codes(rom,e['code']) if gamegear else patches(rom,e['code'])
+                    code = e['code']
+                    if nes: values = nes_codes(rom, code)
+                    elif gamegear: values = gg_ar_codes(code) if is_gg_action_replay(code) else gg_codes(rom, code)
+                    else: values = gs_codes(code) if is_gameshark(code) else patches(rom, code)
                     key = tuple(values)
                     if key in seen:
                         continue

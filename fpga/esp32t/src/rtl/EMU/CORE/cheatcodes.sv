@@ -9,7 +9,7 @@
 
 parameter ADDR_WIDTH   = 16; // Not more than 32
 parameter DATA_WIDTH   = 8;  // Not more than 32
-parameter MAX_CODES    = 32;
+parameter MAX_CODES    = 8;   // Chromatic GB core: 8 RAM codes fit (32 did not; logic was 96% full)
 
 module CODES(
 	input  clk,        // Best to not make it too high speed for timing reasons
@@ -81,18 +81,19 @@ always_ff @(posedge clk) begin
 	end
 end
 
-always_comb begin
+// Chromatic GB core (GameShark / Action Replay RAM codes): match the address only, and register the
+// result. The CPU drives its address several clocks before it samples DI, so a one-clock-late override
+// is in time, and the comparators stay out of the data-in path (with them hclk fell to 13.6 MHz).
+// Game Genie ROM codes don't come here: the MCU patches the ROM at load.
+always_ff @(posedge clk) begin
 	int x;
-	genie_ovr = 0;
-	genie_data = '0;
-
+	genie_ovr <= 0;
+	genie_data <= '0;
 	if (enable) begin
 		for (x = 0; x < MAX_CODES; x = x + 1) begin
 			if (codes[x][ENA_F_S] && codes[x][ADDR_S-:ADDR_WIDTH] == addr_in) begin
-				if (!codes[x][COMP_F_S] || (codes[x][COMP_S-:DATA_WIDTH] == data_in)) begin
-					genie_ovr = 1;
-					genie_data = codes[x][DATA_S-:DATA_WIDTH];
-				end
+				genie_ovr <= 1;
+				genie_data <= codes[x][DATA_S-:DATA_WIDTH];
 			end
 		end
 	end

@@ -139,12 +139,26 @@ static esp_err_t Plan(FILE *F,const Header_t *H,const uint8_t *Bits,CheatPlan_t 
         if(Count>(Out->GameGear ? kCheatGGCodes : Out->Nes ? kCheatNesCodes : CHEAT_MAX_PATCHES)-Out->Count) { R=ESP_ERR_INVALID_SIZE; break; }
         for(unsigned J=0;J<Count;++J) {
             uint8_t P[8]; R=ReadAt(F,CHEAT_HEADER_SIZE+H->Count*CHEAT_ENTRY_SIZE+(First+J)*8,P,8); if(R!=ESP_OK) break;
-            uint32_t Address=U32(P);
-            const bool Invalid=Out->GameGear ? (Address>=0xc000 || U16(P+6)>1) :
-                Out->Nes ? (Address<0x8000 || Address>0xffff || U16(P+6)>1) :
-                (Address>=H->Size || (Address>=0x100 && Address<=0x14f) || U16(P+6) || P[4]==P[5]);
+            uint32_t Address=U32(P); const unsigned Flags=U16(P+6);
+            if(!Out->GameGear && !Out->Nes && Flags==kCheatFlagRam) {   /* Game Boy GameShark / Action Replay */
+                if(!Cheats_GBRamAddress(Address)) { R=ESP_ERR_INVALID_ARG; break; }
+                bool Same=false;
+                for(size_t K=0;K<Out->RamCount;++K) if(Out->Ram[K].Offset==Address) {
+                    if(Out->Ram[K].Value!=P[5]) { R=ESP_ERR_INVALID_STATE; break; }
+                    Same=true;
+                }
+                if(R!=ESP_OK) break;
+                if(Same) continue;
+                if(Out->RamCount>=kCheatGBRamCodes) { R=ESP_ERR_INVALID_SIZE; break; }
+                Out->Ram[Out->RamCount++]=(CheatPatch_t){Address,0,P[5],false};
+                continue;
+            }
+            /* Game Gear: any CPU address (Game Genie ROM codes with a compare byte, Action Replay RAM codes without). */
+            const bool Invalid=Out->GameGear ? (Address>0xffff || Flags>1) :
+                Out->Nes ? (Address<0x8000 || Address>0xffff || Flags>1) :
+                (Address>=H->Size || (Address>=0x100 && Address<=0x14f) || Flags || P[4]==P[5]);
             if(Invalid) { R=ESP_ERR_INVALID_ARG; break; }
-            Out->Patches[Out->Count++]=(CheatPatch_t){Address,P[4],P[5],(Out->GameGear || Out->Nes) && U16(P+6)==1};
+            Out->Patches[Out->Count++]=(CheatPatch_t){Address,P[4],P[5],(Out->GameGear || Out->Nes) && Flags==kCheatFlagCompare};
         }
     }
     if(R==ESP_OK) {

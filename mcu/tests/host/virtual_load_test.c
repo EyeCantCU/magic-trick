@@ -30,6 +30,11 @@ esp_err_t CoreSwitch_RequestVia(const char *Path, CoreSystem_t Target) { (void)T
 esp_err_t GGCheats_Install(const CheatPlan_t *Plan) {
  assert(Plan && Bulk && Mounted && !Started && !Active);return ESP_OK;
 }
+static unsigned GBCheatInstalls;
+esp_err_t GBCheats_Install(const CheatPlan_t *Plan) {
+ /* At launch: core stopped, before the start command. At stop: NULL clears the list. */
+ assert(!Plan || (Bulk && Mounted && !Started && !Active)); ++GBCheatInstalls; return ESP_OK;
+}
 static bool UseCheats, FailCheats, SawPatch;
 esp_err_t Cheats_Prepare(const char *Path,FILE *Rom,CheatPlan_t *Plan) {
     assert(Path && Rom && Mounted && !Bulk); *Plan=(CheatPlan_t){0};

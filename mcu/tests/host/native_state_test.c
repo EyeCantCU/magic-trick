@@ -1,6 +1,9 @@
 #include <assert.h>
 #include <stdlib.h>
 #include "../../main/virtual_cart.c"
+/* VirtualCart_Stop clears Game Boy RAM cheats on the GB core; these tests run no core. */
+bool CoreSwitch_IsCore(CoreSystem_t S) { (void)S; return false; }
+esp_err_t GBCheats_Install(const CheatPlan_t *Plan) { (void)Plan; return ESP_OK; }
 #ifndef NATIVE_TEST_RAM_SIZE
 #define NATIVE_TEST_RAM_SIZE 8192
 #endif

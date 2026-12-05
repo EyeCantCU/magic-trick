@@ -23,11 +23,12 @@ esp_err_t nvs_commit(nvs_handle_t H) { assert(H==1); if(NvsFail) return ESP_FAIL
 void nvs_close(nvs_handle_t H) { assert(H==1); }
 static const char *Rom=CHEAT_ROM_ROOT "Game.gb", *Pack=CHEAT_PACK_ROOT "Game.gb.cmc";
 static void Write(const char *Path,const void *Data,size_t N) { FILE *F=fopen(Path,"wb"); assert(F && fwrite(Data,1,N,F)==N && !fclose(F)); }
-static bool GGPack, NesPack;
+static bool GGPack, NesPack, RamMode;   /* RamMode: option 2 is a GameShark / Action Replay RAM code */
 static void MakePack(void) {
     uint8_t B[32+3*104+3*8]={0}; memcpy(B,"CMCH",4); Put(B+4,NesPack?3:GGPack?2:1); Put(B+8,sizeof(ROM)); Put(B+12,Cheats_CRC32(0,ROM,sizeof(ROM))); Put(B+16,3); Put(B+20,3);
     const char *Names[]={"Infinite lives","Start with 99 lives","Infinite health"};
-    for(unsigned I=0;I<3;++I) { uint8_t *E=B+32+104*I; strcpy((char *)E,Names[I]); Put(E+96,I); E[100]=1; uint8_t *P=B+32+3*104+8*I; Put(P,(I==2?0x2400:0x200)|(NesPack?0x8000:0)); P[4]=0; P[5]=I+1;P[6]=GGPack||NesPack?1:0; }
+    for(unsigned I=0;I<3;++I) { uint8_t *E=B+32+104*I; strcpy((char *)E,Names[I]); Put(E+96,I); E[100]=1; uint8_t *P=B+32+3*104+8*I; Put(P,(I==2?0x2400:0x200)|(NesPack?0x8000:0)); P[4]=0; P[5]=I+1;P[6]=GGPack||NesPack?1:0;
+        if(RamMode && I==1) { Put(P,GGPack?0xc538:0xc0a0); P[4]=0; P[5]=GGPack?9:0x63; P[6]=GGPack?0:2; } }
     Put(B+24,Cheats_CRC32(0,B+32,sizeof(B)-32)); Write(Pack,B,sizeof(B));
 }
 int main(void) {
@@ -106,5 +107,21 @@ int main(void) {
     rename(CHEAT_PACK_ROOT "Game.nes.cmc",CHEAT_PACK_ROOT "Game.gb.cmc");Pack=CHEAT_PACK_ROOT "Game.gb.cmc";
     assert(Cheats_Menu(kCheatOpen,Rom,0,&V)==ESP_ERR_INVALID_ARG);                           /* NES pack on .gb */
     unlink(Pack);unlink(Rom);unlink(CHEAT_ROM_ROOT "Game.nes");NesPack=false;
+    /* Game Boy GameShark: flag-2 patches become RAM codes for the core, not ROM patches. */
+    Rom=CHEAT_ROM_ROOT "Game.gb";Pack=CHEAT_PACK_ROOT "Game.gb.cmc";RamMode=true;Stored=false;
+    Write(Rom,ROM,sizeof(ROM));MakePack();
+    assert(Cheats_Menu(kCheatOpen,Rom,0,&V)==ESP_OK && Cheats_Menu(kCheatToggle,NULL,2,&V)==ESP_OK && Cheats_Menu(kCheatToggle,NULL,3,&V)==ESP_OK);
+    F=fopen(Rom,"rb");assert(F);
+    assert(Cheats_Prepare(Rom,F,&P)==ESP_OK && !P.GameGear && !P.Nes && P.Count==1 && P.Patches[0].Offset==0x2400);
+    assert(P.RamCount==1 && P.Ram[0].Offset==0xc0a0 && P.Ram[0].Value==0x63 && !P.Ram[0].Compare);
+    memset(Data,0,sizeof(Data));assert(Cheats_Apply(&P,0,Data,sizeof(Data))==ESP_OK);   /* RAM codes never touch the ROM */
+    Cheats_Free(&P);fclose(F);unlink(Pack);unlink(Rom);
+    /* Game Gear Action Replay: a RAM address without a compare byte, sent with the Game Genie codes. */
+    Rom=CHEAT_ROM_ROOT "Game.gg";Pack=CHEAT_PACK_ROOT "Game.gg.cmc";GGPack=true;Stored=false;
+    Write(Rom,ROM,sizeof(ROM));MakePack();
+    assert(Cheats_Menu(kCheatOpen,Rom,0,&V)==ESP_OK && Cheats_Menu(kCheatToggle,NULL,2,&V)==ESP_OK);
+    F=fopen(Rom,"rb");assert(F);
+    assert(Cheats_Prepare(Rom,F,&P)==ESP_OK && P.GameGear && P.Count==1 && P.Patches[0].Offset==0xc538 && P.Patches[0].Value==9 && !P.Patches[0].Compare);
+    Cheats_Free(&P);fclose(F);unlink(Pack);unlink(Rom);GGPack=false;RamMode=false;
     puts("PASS: exact ROM identity, grouped/conflicting patches, persistent toggles, disable all, failed commit, corrupt packs/settings, original ROM unchanged");
 }
