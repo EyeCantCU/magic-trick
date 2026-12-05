@@ -189,6 +189,24 @@ def ask_open_filename(**options):
     return filedialog.askopenfilename(**_picker_text(options))
 
 
+def on_click(widget, action):
+    """Run action(event) on a left click the way a native button does: when the mouse button is released over
+    the widget it was pressed on. Acting on the press let the rest of the click land on whatever the next
+    screen drew in the same spot (BACK TO CARTRIDGE once picked the MAGIC TRICK CART mode under it)."""
+    state = {'down': False}
+
+    def press(event):
+        state['down'] = True
+
+    def release(event):
+        down, state['down'] = state['down'], False
+        if down and 0 <= event.x < widget.winfo_width() and 0 <= event.y < widget.winfo_height():
+            return action(event)
+
+    widget.bind('<ButtonPress-1>', press, add='+')
+    widget.bind('<ButtonRelease-1>', release, add='+')
+
+
 class PixelButton(tk.Label if tk else object):
     """A flat, retro button that looks the same on every platform (native buttons ignore colours on macOS)."""
     def __init__(self, master, text, command, font, kind='primary', **kw):
@@ -198,7 +216,7 @@ class PixelButton(tk.Label if tk else object):
                          cursor='hand2', takefocus=1, highlightthickness=2, highlightbackground=BG,
                          highlightcolor=INK, **kw)
         self.command, self.enabled = command, True
-        self.bind('<Button-1>', lambda e: self.invoke())
+        on_click(self, lambda e: self.invoke())
         self.bind('<Return>', lambda e: self.invoke())
         self.bind('<space>', lambda e: self.invoke())
         self.bind('<Enter>', lambda e: self.enabled and self.configure(bg=self.hover))
@@ -272,11 +290,11 @@ class App:
         for text, url in [('Installation & recovery', DOCS), ('Source & credits', SOURCE), ('Support my work', KOFI)]:
             link = self.label(bar, text, self.f_small, MUTED, cursor='hand2')
             link.pack(side='left', padx=(0, 18))
-            link.bind('<Button-1>', lambda e, u=url: webbrowser.open(u))
+            on_click(link, lambda e, u=url: webbrowser.open(u))
             link.bind('<Enter>', lambda e, w=link: w.configure(fg=ACCENT))
             link.bind('<Leave>', lambda e, w=link: w.configure(fg=MUTED))
         copy = self.label(bar, 'Copy log', self.f_small, MUTED, cursor='hand2'); copy.pack(side='right')
-        copy.bind('<Button-1>', lambda e: self.copy_log())
+        on_click(copy, lambda e: self.copy_log())
 
     def clear(self):
         for child in self.screen.winfo_children():
@@ -298,7 +316,7 @@ class App:
         self.consent = getattr(self, 'consent', False)
         self.check = self.label(self.screen, '', self.f_pixel, INK, cursor='hand2')
         self.check.pack(anchor='w', pady=(10, 8))
-        self.check.bind('<Button-1>', lambda e: self.toggle_consent())
+        on_click(self.check, lambda e: self.toggle_consent())
         self.draw_consent()
         self.tiles = {}
         for key, title, text, kind in [
@@ -358,7 +376,7 @@ class App:
             text = self.label(row, note, self.f_body, AMBER if key == 'usb' else MUTED, wrap=520)
             text.pack(side='left', padx=(12, 0))
             for w in (row, mark, text):
-                w.bind('<Button-1>', lambda e, k=key: self.pick_route(k))
+                on_click(w, lambda e, k=key: self.pick_route(k))
             self.route_rows[key] = (mark, name)
         self.draw_routes()
         self.label(self.screen, '2. WHAT TO DO', self.f_pixel, ACCENT).pack(anchor='w', pady=(12, 4))
@@ -381,13 +399,13 @@ class App:
             if key == 'previews':
                 link = self.label(words, 'HOW DO I GET CLIPS? ▸', self.f_pixel, ACCENT, cursor='hand2')
                 link.pack(anchor='w', pady=(4, 0))
-                link.bind('<Button-1>', lambda e: self.clips_help())
+                on_click(link, lambda e: self.clips_help())
             for label, pick in reversed(buttons):
                 PixelButton(tile, label, (lambda k=key, p=pick: self.begin_library(k, p)), self.f_pixel,
                             'primary' if key == 'covers' else 'secondary').pack(side='right', padx=(0, 16))
         self.replace_box = self.label(self.screen, '', self.f_pixel, MUTED, cursor='hand2')
         self.replace_box.pack(anchor='w', pady=(8, 0))
-        self.replace_box.bind('<Button-1>', lambda e: self.toggle_replace())
+        on_click(self.replace_box, lambda e: self.toggle_replace())
         self.draw_replace()
         self.fit_window()
 
@@ -816,7 +834,7 @@ class App:
         self.label(right, reminder, self.f_body, MUTED, wrap=460).pack(anchor='w', pady=(12, 0))
         self.details_toggle = self.label(self.screen, '▸ SHOW DETAILS', self.f_pixel, MUTED, cursor='hand2')
         self.details_toggle.pack(anchor='w', pady=(18, 4))
-        self.details_toggle.bind('<Button-1>', lambda e: self.toggle_details())
+        on_click(self.details_toggle, lambda e: self.toggle_details())
         self.output = tk.Text(self.screen, height=10, wrap='word', bg=PANEL, fg=MUTED, insertbackground=INK,
                               relief='flat', font=('Courier', 10), highlightthickness=1, highlightbackground=LINE)
         self.output.insert('end', '\n'.join(self.history) + '\n'); self.output.configure(state='disabled')
@@ -981,7 +999,7 @@ class App:
             mark = self.label(row, '', self.f_pixel, INK); mark.pack(side='left')
             text = self.label(row, note, self.f_body, MUTED, wrap=560); text.pack(side='left', padx=(12, 0))
             for w in (row, mark, text):
-                w.bind('<Button-1>', lambda e, k=key: self.pick_cart_route(k))
+                on_click(w, lambda e, k=key: self.pick_cart_route(k))
             self.cart_route_rows[key] = (mark, name)
         self.label(self.screen, 'BEFORE YOU START, ON THE CHROMATIC', self.f_pixel, ACCENT).pack(anchor='w', pady=(12, 4))
         self.cart_steps = self.label(self.screen, '', self.f_body, MUTED, wrap=820)
@@ -1249,7 +1267,7 @@ class App:
         head = tk.Frame(self.screen, bg=BG); head.pack(fill='x')
         self.label(head, '%s CART · %s' % (size, what.upper()), self.f_pixel, INK).pack(side='left')
         link = self.label(head, 'BACKUP FOLDER ▸', self.f_pixel, GREEN, cursor='hand2'); link.pack(side='right')
-        link.bind('<Button-1>', lambda e: self.open_folder(str(state['backup'].parent)))
+        on_click(link, lambda e: self.open_folder(str(state['backup'].parent)))
         row = tk.Frame(self.screen, bg=BG); row.pack(fill='x', side='bottom', pady=(6, 0))
         self.cart_write_button = PixelButton(row, 'WRITE TO CART ▶', self.begin_cart_write, self.f_pixel, 'primary')
         self.cart_write_button.pack(side='right')
@@ -1269,7 +1287,7 @@ class App:
             mark = self.label(row, '', self.f_pixel, INK, width=20); mark.pack(side='left', anchor='n')
             note = self.label(row, text, self.f_body, MUTED, wrap=560); note.pack(side='left', padx=(8, 0))
             for w in (row, mark, note):
-                w.bind('<Button-1>', lambda e, k=key: self.cart_set_mode(k))
+                on_click(w, lambda e, k=key: self.cart_set_mode(k))
             self.cart_modes[key] = (mark, name)
         self.cart_own_row = tk.Frame(self.screen, bg=BG)
         pick = tk.Frame(self.cart_own_row, bg=BG); pick.pack(fill='x')
@@ -1282,7 +1300,7 @@ class App:
         self.cart_clear_note = clear_note = self.label(clear, '', self.f_body, MUTED, wrap=520)
         clear_note.pack(side='left', padx=(8, 0))
         for w in (clear, self.cart_save_box, clear_note):
-            w.bind('<Button-1>', lambda e: self.cart_toggle_clear())
+            on_click(w, lambda e: self.cart_toggle_clear())
         self.cart_games_title = self.label(self.screen, 'GAMES ON THE CART', self.f_pixel, ACCENT)
         self.cart_games_title.pack(anchor='w', pady=(8, 2))
         frame = tk.Frame(self.screen, bg=BG); frame.pack(fill='x')
@@ -2030,7 +2048,7 @@ class App:
             support = self.label(box, 'Enjoying Magic Trick? It\'s free forever. If it made your Chromatic better, '
                                  'support my work: ko-fi.com/ryansag', self.f_body, ACCENT, wrap=820, cursor='hand2')
             support.pack(anchor='w', pady=(12, 0))
-            support.bind('<Button-1>', lambda e: webbrowser.open(KOFI))
+            on_click(support, lambda e: webbrowser.open(KOFI))
         self.recheck_note = self.label(box, '', self.f_body, AMBER, wrap=820)
         self.recheck_note.pack(anchor='w', pady=(8, 0))
         row = tk.Frame(box, bg=BG); row.pack(anchor='w', pady=(22, 0))
