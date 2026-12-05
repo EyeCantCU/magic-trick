@@ -35,7 +35,7 @@ This is an independent community project with no guaranteed support or release s
 - **In-game saves for Game Gear:** battery and EEPROM saves are kept on the SD card as `<game>.SAV` and loaded before the game starts, including games with 32 KiB of cartridge RAM such as Shining Force – The Sword of Hajya.
 - **Game carts:** the installer's **CARTRIDGE** section backs up a rewritable Game Boy cart (a ModRetro cart, most flash carts) and puts Game Gear, Master System, NES, Atari Lynx and Game Boy games on it, with box art. The Chromatic lists them under **Games > Cartridge** and plays them **without an SD card**, keeping their saves and save states in its internal memory (on the card when one is in). The cart's own game can be swapped for a Game Boy or Game Boy Color game of your choice, so an original Game Boy plays it too (untested on original hardware so far); on the Chromatic it gets save states, and its save stays on the cart. REPLACE ROM swaps a game for another build and keeps its name, box art and (if you choose) its saves; BACKUP HISTORY keeps every cart backup and exports its save. See [Game carts](installer/README.md#game-carts).
 - **Game library:** cover art followed by an optional silent, looping gameplay preview, a five-row selector when holding Up/Down, accelerated navigation and scrolling titles. To browse by name only, set Display → **GAME LIST** to LIST ONLY: the list stays up, A starts the game and no art is read. A folder with more than 600 games opens as letter ranges (such as 0-C, D-K, L-R, S-Z), so a full set can sit in one folder.
-- **Game Genie cheats** for Game Boy, Game Boy Color, Game Gear and NES SD games (NES on the core's own Game Genie engine, like a real Game Genie). See [cheats](docs/cheats.md).
+- **Cheats** for SD games: Game Genie for Game Boy, Game Boy Color, Game Gear and NES; GameShark / Action Replay for Game Boy and Game Boy Color (up to 8 codes at once); Action Replay for Game Gear. See [cheats](docs/cheats.md).
 - **Recent games** and **last-game startup** (hold B at power-on to skip, or set System → **START-UP** to GAMES MENU). A physical cartridge boots once, after the boot animation.
 - **Wi-Fi file transfers** to and from the SD card in a web browser. Files already on the card are skipped, so you can drop a whole folder again after an interruption.
 - **SD card library** in the installer: puts each game in the folder for its system, downloads box art for them, converts your gameplay clips into previews and removes games you no longer want, over a card reader, Wi-Fi or USB.
@@ -59,9 +59,9 @@ Download **[Magic Trick Installer 1.0.0-beta.26](https://github.com/agentichunte
 - **FPGA:** see [fpga/cores/README.md](fpga/cores/README.md). The cores rebuild from this repository with Gowin EDA V1.9.12.04.
 - **Installing your own build:** the MCU app, the FPGA cores and the partition table have to go on together. Use the installer's code in [`installer/`](installer) as the reference sequence. Never run the multi-region `idf.py flash` command printed by the build: it would overwrite the bootloader.
 
-## Game Genie cheats
+## Cheats
 
-Show an SD game’s preview in BACKUPS and press **Select**. If the selector is open, press **A** first to reveal the preview. Use Up/Down to browse,
+Show an SD game’s preview in BACKUPS and press **Select** to open **CHEATS** (Game Genie, GameShark and Action Replay codes). If the selector is open, press **A** first to reveal the preview. Use Up/Down to browse,
 **A** to toggle, and **B** to return. **Disable all** clears that game's options.
 A gold lamp inside the green frame identifies available cheat packs. It uses the
 lower-right black padding when available, or sits beside the title for wider

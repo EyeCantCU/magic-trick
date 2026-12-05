@@ -29,6 +29,9 @@ localparam COMP_F_S    = ADDR_S + 1;
 localparam ENA_F_S     = COMP_F_S + 1;
 
 reg [ENA_F_S:0] codes[MAX_CODES];
+// Chromatic: Gowin turns codes[] into RAM, so the reset loop can't clear every entry at once and codes
+// turned off for the next launch stayed on. Each slot's enable lives in this register vector instead.
+reg [MAX_CODES-1:0] code_valid = '0;
 
 wire [ADDR_WIDTH-1: 0] code_addr    = code[64+:ADDR_WIDTH];
 wire [DATA_WIDTH-1: 0] code_compare = code[32+:DATA_WIDTH];
@@ -48,11 +51,12 @@ always_ff @(posedge clk) begin
 	if (reset) begin
 		index <= 0;
 		code_change <= 0;
-		for (x = 0; x < MAX_CODES; x = x + 1) codes[x] <= '0;
+		code_valid <= '0;
 	end else begin
 		code_change <= code[128];
 		if (code[128] && ~code_change && (index < MAX_CODES)) begin // detect posedge
 			codes[index] <= {1'b1, code_trimmed};
+			code_valid[index[INDEX_SIZE-1:0]] <= 1'b1;
 			index <= index + 1'b1;
 		end
 	end
@@ -68,7 +72,7 @@ reg [MAX_CODES-1:0] addr_hit = '0;
 always_ff @(posedge clk) begin
 	int y;
 	for (y = 0; y < MAX_CODES; y = y + 1)
-		addr_hit[y] <= codes[y][ENA_F_S] && codes[y][ADDR_S-:ADDR_WIDTH] == addr_in;
+		addr_hit[y] <= code_valid[y] && codes[y][ADDR_S-:ADDR_WIDTH] == addr_in;
 end
 
 always_comb begin

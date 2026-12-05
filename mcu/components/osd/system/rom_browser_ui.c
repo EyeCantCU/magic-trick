@@ -221,7 +221,7 @@ static void CheatResult(esp_err_t Error, const CheatView_t *View) {
     C.State=kCheats; C.RenderValid=false;
     if(Error==ESP_OK) { C.Cheats=*View; C.CheatError[0]=0; }
     else snprintf(C.CheatError,sizeof(C.CheatError),"%s",
-        Error==ESP_ERR_NOT_FOUND ? "NO GAME GENIE CHEATS\nFOR THIS GAME" :
+        Error==ESP_ERR_NOT_FOUND ? "NO CHEATS\nFOR THIS GAME" :
         Error==ESP_ERR_INVALID_STATE ? "CONFLICTING CHEATS\nTURN OTHER OPTIONS OFF" :
         Error==ESP_ERR_INVALID_CRC ? "CHEAT PACK DOES NOT\nMATCH THIS GAME" :
         Error==ESP_ERR_INVALID_SIZE ? "TOO MANY PATCHES OR\nINVALID CHEAT PACK" : "COULD NOT READ OR\nSAVE CHEAT OPTIONS");
@@ -591,7 +591,7 @@ OSD_Result_t RomBrowserUI_Draw(void *Arg) {
         lv_obj_set_pos(C.Title,28,4); lv_obj_set_width(C.Title,100);
         lv_obj_set_style_text_color(C.Title,lv_color_hex(0xffcd48),0);
         Hide(C.HeaderLamp,false);
-        lv_label_set_text_static(C.Title,"GAME GENIE");
+        lv_label_set_text_static(C.Title,"CHEATS");
         lv_label_set_long_mode(C.Title,LV_LABEL_LONG_CLIP);
         lv_obj_set_style_text_letter_space(C.Title,-1,0);
         const bool Busy=State==kCheatBusy, Error=C.CheatError[0]!=0;

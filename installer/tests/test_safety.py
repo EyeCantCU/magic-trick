@@ -615,6 +615,28 @@ class Reconnect(unittest.TestCase):
                 patch.object(fpga, 'reset', side_effect=fpga.ProgrammerError('no cable')):
             self.assertEqual(core.reconnect_after_fpga(lambda s: None, lambda s: None), '/dev/new')
 
+    def test_mcu_write_waits_for_a_vanished_port(self):
+        # Right after the FPGA restart the port came back and went away again: wait, then use the new name.
+        gone = ValueError("The MCU tool failed: A fatal error occurred: Could not open /dev/old, the port is busy or doesn't exist.")
+        calls = []
+        def tool(port, args):
+            calls.append(port)
+            if len(calls) == 1: raise gone
+        with patch.object(core, 'run_tool', side_effect=tool), \
+                patch.object(core, 'wait_for_device', return_value='/dev/new') as wait:
+            self.assertEqual(core.write_and_verify('/dev/old', 0x25f000, 'x.bin', lambda *a: None, lambda s: None), '/dev/new')
+            wait.assert_called_once()
+        self.assertEqual(calls, ['/dev/old', '/dev/new', '/dev/new'])   # failed write, then write + verify
+
+    def test_other_mcu_write_failures_retry_without_waiting(self):
+        calls = []
+        def tool(port, args):
+            calls.append(port)
+            if len(calls) == 1: raise ValueError('The MCU tool failed: Serial data stream stopped')
+        with patch.object(core, 'run_tool', side_effect=tool), patch.object(core, 'wait_for_device') as wait:
+            self.assertEqual(core.write_and_verify('/dev/old', 0x8000, 'x.bin', lambda *a: None, lambda s: None), '/dev/old')
+            wait.assert_not_called()
+
 class LinuxPortAccess(unittest.TestCase):
     def test_unreadable_port_gets_a_clear_message_on_linux(self):
         with tempfile.TemporaryDirectory() as d:

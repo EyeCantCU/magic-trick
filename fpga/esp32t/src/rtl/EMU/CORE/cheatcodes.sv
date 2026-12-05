@@ -33,6 +33,9 @@ localparam ENA_F_S     = COMP_F_S + 1;
 localparam CODE_WIDTH  = ENA_F_S + 1;
 
 reg [ENA_F_S:0] codes[MAX_CODES];
+// Chromatic: Gowin turns codes[] into RAM, so the reset loop below can't clear every entry at once and
+// codes from the previous game stayed on. Each slot's enable lives in this register vector instead.
+reg [MAX_CODES-1:0] code_valid;
 
 wire [ADDR_WIDTH-1: 0] code_addr    = code[64+:ADDR_WIDTH];
 wire [DATA_WIDTH-1: 0] code_compare = code[32+:DATA_WIDTH];
@@ -55,7 +58,7 @@ always_comb begin
 	found_dup = 0;
 
 	for (x = 0; x < MAX_CODES; x = x + 1) begin
-		if (codes[x][ADDR_S-:ADDR_WIDTH] == code_addr) begin
+		if (code_valid[x] && codes[x][ADDR_S-:ADDR_WIDTH] == code_addr) begin
 			dup_index = x[INDEX_SIZE-1:0];
 			found_dup = 1;
 		end
@@ -70,12 +73,13 @@ always_ff @(posedge clk) begin
 	if (reset) begin
 		next_index <= 0;
 		code_change <= 0;
-		for (x = 0; x < MAX_CODES; x = x + 1) codes[x] <= '0;
+		code_valid <= '0;
 	end else begin
 		code_change <= code[128];
 		if (code[128] && ~code_change && (found_dup || next_index < MAX_CODES)) begin // detect posedge
 			// replace it enabled if it has the same address, otherwise, add a new code
 			codes[index] <= {1'b1, code_trimmed};
+			code_valid[index] <= 1'b1;
 			if (~found_dup) next_index <= next_index + 1'b1;
 		end
 	end
@@ -91,7 +95,7 @@ always_ff @(posedge clk) begin
 	genie_data <= '0;
 	if (enable) begin
 		for (x = 0; x < MAX_CODES; x = x + 1) begin
-			if (codes[x][ENA_F_S] && codes[x][ADDR_S-:ADDR_WIDTH] == addr_in) begin
+			if (code_valid[x] && codes[x][ADDR_S-:ADDR_WIDTH] == addr_in) begin
 				genie_ovr <= 1;
 				genie_data <= codes[x][DATA_S-:DATA_WIDTH];
 			end

@@ -1,6 +1,6 @@
-# Game Genie selector
+# Cheats
 
-This build supports per-game Game Genie packs prepared separately for **SD games** without changing FPGA 18.38.
+The **CHEATS** screen applies per-game cheat packs, prepared separately, to **SD games**: Game Genie codes for Game Boy, Game Boy Color, Game Gear and NES, GameShark / Action Replay codes for Game Boy and Game Boy Color, and Action Replay codes for Game Gear.
 
 In BACKUPS, show a game’s preview and press **Select**. If the scrolling selector is open, press **A** first to reveal the preview. Use Up/Down to browse, **A** to toggle an option, and **B** to return to the same game. The first item disables all options for that game. Selected descriptions scroll when they are too long for a row. Holding Up/Down repeats and accelerates. The footer reports how many options are enabled and says **NEXT LAUNCH**.
 
@@ -28,15 +28,19 @@ All cheats default off. Selections are stored in MCU NVS settings per ROM CRC, w
 
 ## Database source
 
-No database or prebuilt cheat packs are bundled in this repository. Generate packs for your own ROMs using the compiler below. A missing match displays **NO GAME GENIE CHEATS FOR THIS GAME**; coverage depends on your exact games and revisions.
+No database or prebuilt cheat packs are bundled in this repository. Generate packs for your own ROMs using the compiler below. A missing match displays **NO CHEATS FOR THIS GAME**; coverage depends on your exact games and revisions.
 
 The preparation workflow uses [libretro/libretro-database](https://github.com/libretro/libretro-database), revision `6099988fec4c52a4a7294a619795f4b983cf6bb1`. The compiler copies its license and writes attribution into the output directory; keep those files with any generated packs. Packs contain descriptions and sparse patches, not complete ROMs, saves, box art, or video.
 
-The compiler uses exact normalized titles, region sets and revision tags from explicitly labeled Game Genie files. It ignores only hardware-description tags (SGB Enhanced, GB Compatible, Rumble Version). It does not guess matches between USA/Europe/World releases or between revisions. It checks comparison bytes against the supplied ROM and binds the output to the ROM's size and full CRC32. This prevents applying a generated pack to a different ROM; it does not prove that every community-authored cheat works. Actual gameplay testing remains necessary.
+The compiler uses exact normalized titles, region sets and revision tags from explicitly labeled Game Genie, GameShark and Action Replay files. It ignores only hardware-description tags (SGB Enhanced, GB Compatible, Rumble Version). It does not guess matches between USA/Europe/World releases or between revisions. It checks comparison bytes against the supplied ROM and binds the output to the ROM's size and full CRC32. This prevents applying a generated pack to a different ROM; it does not prove that every community-authored cheat works. Actual gameplay testing remains necessary.
 
 **NES** packs use the NES core's own Game Genie engine (MiSTer's CODES, 16 codes per launch), like a real Game Genie: every CPU read of the code's address ($8000-$FFFF) is replaced, in any bank, and eight-letter codes only when the original byte matches their compare byte. Six- and eight-letter codes are supported (several per option, joined with +). The compiler checks that an eight-letter code's compare byte occurs at that address in the ROM's PRG (in some 8 KiB bank) and rejects the option otherwise. NES packs are CMCH version 3 and only load for `.nes` games; Game Gear packs (version 2) use the same kind of engine with nine-digit codes.
 
-For Game Boy, six- and nine-digit Game Genie ROM codes are supported. Grouped codes remain one toggle. Each option is compiled to physical ROM byte patches; comparison-byte checks, header protection and bank mapping checks run during preparation. Codes needing live on/off switching, unsupported formats/mappers, large or multicart MBC1 arrangements, and ambiguous MBC5 bank-zero aliases are excluded. These exclusions are recorded in the preparation report. GameShark and Pro Action Replay are not supported by this MCU-only implementation.
+For Game Boy, six- and nine-digit Game Genie ROM codes are supported. Grouped codes remain one toggle. Each option is compiled to physical ROM byte patches; comparison-byte checks, header protection and bank mapping checks run during preparation. Codes needing live on/off switching, unsupported formats/mappers, large or multicart MBC1 arrangements, and ambiguous MBC5 bank-zero aliases are excluded. These exclusions are recorded in the preparation report.
+
+**GameShark / Action Replay** (Game Boy and Game Boy Color; the same Datel code format, `TTVVLLHH`) keep a value at a RAM address while the game runs. They go to the Game Boy core's cheat engine, which replaces every CPU read of that address: up to **8 codes per launch** in all (the core has room for no more), counted across every enabled option. Type `01` codes and Game Boy Color work-RAM codes (`9x`) are supported; work-RAM codes for banks 2-7 at $D000-$DFFF are excluded, because the engine can't tell the banks apart. Codes whose value is a placeholder for you to choose (`01??...`, `XX`) are excluded. A code only reads as the value; some community codes (for example big jumps) can make a game hard to play.
+
+**Game Gear Action Replay** codes (`00AA-AAVV`, RAM from $C000) go to the Game Gear core's engine with the Game Genie codes, without a compare byte, within its 32-code table.
 
 ## Install data
 
@@ -66,7 +70,7 @@ The report lists exact source files, ROM and pack SHA-256 hashes, exclusions, an
 
 ## Implementation and validation
 
-The background browser worker serializes cheat reads with cover/video requests and closes the preview stream before mounting the SD card. UI snapshots own their text; no LVGL work runs on the SD worker. Only three descriptions are held in the UI. Packs allow up to 256 options; a launch allows up to 512 physical byte patches. Conflicting enabled replacements are rejected before saving selections.
+The background browser worker serializes cheat reads with cover/video requests and closes the preview stream before mounting the SD card. UI snapshots own their text; no LVGL work runs on the SD worker. Only three descriptions are held in the UI. Packs allow up to 2,048 options; a launch allows up to 512 physical byte patches, 8 Game Boy RAM codes, 32 Game Gear codes or 16 NES codes. Conflicting enabled replacements are rejected before saving selections.
 
 Before changing the running game, the loader validates the selected pack and full ROM CRC and prepares a bounded patch plan. It patches transfer buffers while uploading to PSRAM; it never modifies the original ROM file or FPGA. It checks original bytes before changing each block. ROM checksum diagnostics continue to use original, unpatched bytes. Boot/header bytes are protected.
 

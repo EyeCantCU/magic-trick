@@ -418,25 +418,34 @@ def read_flash_session(port, offset, size, out, chunk=READ_CHUNK, attempts=READ_
             drop(esp)
 
 
-def write_and_verify(port, offset, path, log=print):
-    """Write and verify one image. A failed attempt is retried: rewriting the same data is safe."""
+PORT_GONE = ("doesn't exist", 'No such file or directory', 'could not open port')
+
+
+def write_and_verify(port, offset, path, log=print, sleep=time.sleep):
+    """Write and verify one image. A failed attempt is retried: rewriting the same data is safe.
+    If the port disappeared (seen right after the FPGA restart: the Chromatic's USB went away again
+    about 11 s later), wait for the Chromatic to come back, maybe under a new name, before retrying.
+    Returns the port that worked."""
     for attempt in range(1, TOOL_ATTEMPTS + 1):
         try:
             run_tool(port, ['--before', 'default_reset', '--after', 'hard_reset', 'write_flash',
                             '--flash_mode', 'dio', '--flash_freq', '40m', '--flash_size', '4MB', hex(offset), str(path)])
             run_tool(port, ['verify_flash', hex(offset), str(path)])
-            return
+            return port
         except ValueError as exc:
             if attempt == TOOL_ATTEMPTS:
                 raise
             log(f'MCU write at 0x{offset:06x} failed ({exc}); retrying.')
+            if any(text in str(exc) for text in PORT_GONE):
+                sleep(5)   # let the port finish going away before looking for it again
+                port = wait_for_device(log, sleep)
 
 
 def write_record(port, folder, slots, log):
     """Write the core record (see CORE_RECORD_OFFSET) through esptool, which verifies it."""
     path = Path(folder) / 'core-record.bin'
     path.write_bytes(core_record(slots))
-    write_and_verify(port, CORE_RECORD_OFFSET, path, log)
+    return write_and_verify(port, CORE_RECORD_OFFSET, path, log)
 
 
 def wait_for_device(log, sleep, timeout=45):
@@ -672,7 +681,7 @@ def install(port, backup_dir, log, sleep=time.sleep):
 
     if steps:
         port = reconnect_after_fpga(log, sleep)
-        write_record(port, s.folder, {SLOT_GB: IMAGES['fpga_gb'][1], SLOT_GG: IMAGES['fpga_gg'][1],
+        port = write_record(port, s.folder, {SLOT_GB: IMAGES['fpga_gb'][1], SLOT_GG: IMAGES['fpga_gg'][1],
                                       SLOT_NES: IMAGES['fpga_nes'][1], SLOT_LYNX: IMAGES['fpga_lynx'][1]}, log)
         s.checkpoint('core_record_written')
     # 3. Partition table last: this switches the MCU to the new application.

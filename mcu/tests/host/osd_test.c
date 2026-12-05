@@ -766,11 +766,11 @@ int main(void) {
     const ButtonState_t PhysicalSelect=Button_GetState(kButton_Select);
     assert(PhysicalSelect==kButtonState_Pressed);
     Menu.fnOnButton(kButton_Select,PhysicalSelect,NULL); DrawScreen(&Menu,Screen);
-    assert(Text(Screen,"GAME GENIE") && Text(Screen,"DISABLE ALL") && Starts==BeforeCheatStarts);
+    assert(Text(Screen,"CHEATS") && Text(Screen,"DISABLE ALL") && Starts==BeforeCheatStarts);
     Menu.fnOnButton(kButton_Down,kButtonState_Pressed,NULL); DrawScreen(&Menu,Screen);
     Menu.fnOnButton(kButton_A,kButtonState_Pressed,NULL); DrawScreen(&Menu,Screen);
     assert(CheatEnabled[1] && Text(Screen,"1 ON - NEXT LAUNCH")); Snapshot("cheats-enabled");
-    Menu.fnOnButton(kButton_Left,kButtonState_Pressed,NULL); DrawScreen(&Menu,Screen); assert(Text(Screen,"GAME GENIE"));
+    Menu.fnOnButton(kButton_Left,kButtonState_Pressed,NULL); DrawScreen(&Menu,Screen); assert(Text(Screen,"CHEATS"));
     CheatError=ESP_ERR_INVALID_STATE;
     Menu.fnOnButton(kButton_A,kButtonState_Pressed,NULL); DrawScreen(&Menu,Screen);
     assert(Text(Screen,"CONFLICTING CHEATS\nTURN OTHER OPTIONS OFF")); Snapshot("cheats-conflict");
@@ -782,7 +782,7 @@ int main(void) {
     Menu.fnOnButton(kButton_B,kButtonState_Pressed,NULL); DrawScreen(&Menu,Screen);
     CheatError=ESP_ERR_NOT_FOUND;
     Menu.fnOnButton(kButton_Select,kButtonState_Pressed,NULL); DrawScreen(&Menu,Screen);
-    assert(Text(Screen,"NO GAME GENIE CHEATS\nFOR THIS GAME")); Snapshot("cheats-unavailable");
+    assert(Text(Screen,"NO CHEATS\nFOR THIS GAME")); Snapshot("cheats-unavailable");
     Menu.fnOnButton(kButton_B,kButtonState_Pressed,NULL); DrawScreen(&Menu,Screen);
     CheatError=ESP_OK; assert(Starts==BeforeCheatStarts);
     Menu.fnOnTransition(NULL);
