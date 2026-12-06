@@ -6,7 +6,7 @@ try:
 except ImportError:   # command-line mode does not need a window
     tk = None
 import core, fpga, library, cartridge, cart_backups
-import cart_game_saves, cart_replacement
+import cart_game_saves, cart_replacement, cheat_packs
 
 DOCS = 'https://github.com/agentichunter-blip/magic-trick/blob/main/docs/recovery.md'
 SOURCE = 'https://github.com/agentichunter-blip/magic-trick'
@@ -37,6 +37,8 @@ STEPS = {
     'lib_copy': ('COPYING GAMES', 'Copying your games into the right folders.', 3),
     'art_match': ('FINDING BOX ART', 'Matching your games to box art.', 1),
     'art_write': ('ADDING BOX ART', 'Downloading box art and adding it to your card.', 3),
+    'cheat_fetch': ('FINDING CHEATS', 'Downloading the cheat lists for your games.', 0.5),
+    'cheat_write': ('ADDING CHEATS', 'Making a cheat pack for each game from your own copy and adding it to your card.', 2),
     'vid_write': ('ADDING CLIPS', 'Shrinking your clips to fit the screen and adding them to your card.', 5),
     'lib_remove': ('REMOVING GAMES', 'Deleting the games you picked, with their box art and clips.', 1),
 }
@@ -46,13 +48,14 @@ PLANS = {
     'restore': ['check', 'precopy', 'fpga_chromagic', 'mcu_restore', 'confirm'],
     'games': ['lib_scan', 'lib_copy'],
     'covers': ['lib_scan', 'art_match', 'art_write'],
+    'cheats': ['lib_scan', 'cheat_fetch', 'cheat_write'],
     'previews': ['lib_scan', 'vid_write'],
     'remove': ['lib_scan', 'lib_remove'],
 }
 TITLES = {'install': 'INSTALLING', 'uninstall': 'UNINSTALLING', 'restore': 'RESTORING',
-          'games': 'ADDING GAMES', 'covers': 'BOX ART', 'previews': 'ADDING CLIPS',
+          'games': 'ADDING GAMES', 'covers': 'BOX ART', 'cheats': 'CHEATS', 'previews': 'ADDING CLIPS',
           'remove': 'REMOVING GAMES'}
-LIBRARY = ('games', 'covers', 'previews', 'remove')
+LIBRARY = ('games', 'covers', 'cheats', 'previews', 'remove')
 # How the library reaches the SD card: key, label, speed note.
 ROUTES = [('folder', 'CARD READER', 'Fastest. Take the SD card out of the Chromatic and put it in this computer.'),
           ('wifi', 'WI-FI', 'No cable needed. On the Chromatic, open Settings, then Wi-Fi Files.'),
@@ -386,6 +389,9 @@ class App:
                  [('FILES ▶', 'files'), ('FOLDER ▶', 'folder')]),
                 ('covers', 'GET BOX ART', 'Press START. It finds box art for every game on the card that has '
                  'none yet. ' + library.ART_CREDIT, [('START ▶', None)]),
+                ('cheats', 'GET CHEATS', 'Press START. It adds Game Genie, GameShark and Action Replay cheats for '
+                 'every Game Boy, Game Boy Color, Game Gear and NES game on the card that has some. Then press '
+                 'SELECT on a game. New games get theirs when you add them.', [('START ▶', None)]),
                 ('previews', 'ADD GAMEPLAY CLIPS', 'Pick video clips, 10 seconds or longer, or a folder of them. '
                  'Each clip needs the same name as its game, for example Tetris.mp4.',
                  [('FILES ▶', 'files'), ('FOLDER ▶', 'folder')]),
@@ -440,13 +446,13 @@ class App:
         self.draw_replace()
 
     def draw_replace(self):
-        self.replace_box.configure(text=('[X]' if self.replace else '[ ]') + ' REPLACE BOX ART AND CLIPS ALREADY THERE', fg=GREEN if self.replace else MUTED)
+        self.replace_box.configure(text=('[X]' if self.replace else '[ ]') + ' REPLACE BOX ART, CLIPS AND CHEATS ALREADY THERE', fg=GREEN if self.replace else MUTED)
 
     def begin_library(self, operation, pick):
         if self.busy:
             return
         sources = []
-        if operation not in ('covers', 'remove'):
+        if operation not in ('covers', 'cheats', 'remove'):
             if operation == 'games':
                 kinds = [('Games', '*.gb *.gbc *.gg *.sms *.nes *.lnx *.lyx *.zip'), ('All files', '*')]
             else:
@@ -483,6 +489,8 @@ class App:
                     self.library_result = library.add_games(target, sources)
                 elif operation == 'covers':
                     self.library_result = library.get_covers(target, replace)
+                elif operation == 'cheats':
+                    self.library_result = cheat_packs.get_cheats(target, replace)
                 else:
                     self.library_result = library.add_previews(target, sources, replace)
                 if replace and not target.can_replace:
@@ -2012,6 +2020,8 @@ class App:
                          'and run it again to carry on. Files already on the card are skipped.')
             if self.operation == 'covers':
                 extra += '\n' + library.ART_CREDIT
+            elif self.operation == 'cheats' or 'cheats ready' in lines:
+                extra += '\n' + cheat_packs.CREDIT
             extra += '\nCOPY LOG lists every file, and anything that wasn\'t found.'
             self.status_dot.configure(fg=colour); self.status_text.configure(text='ALL DONE' if error is None else 'STOPPED')
         elif error is None and stage != 'complete_unconfirmed':
@@ -2208,6 +2218,8 @@ def self_test():
     from PIL import Image
     png = io.BytesIO(); Image.new('RGB', (40, 30), (200, 30, 30)).save(png, 'PNG')
     assert len(library.cover_bytes(png.getvalue())) == library.COVER_BYTES, 'cover conversion failed'
+    cheats = cheat_packs.load_index()   # bundled cheat list + the converter (mcu/tools/prepare_cheats.py)
+    assert cheats.sources('GB', 'Tetris (World)'), 'cheat list missing'
     ffmpeg = library.find_ffmpeg()
     assert ffmpeg, 'bundled FFmpeg missing'
     out = subprocess.run([ffmpeg, '-hide_banner', '-version'], capture_output=True, text=True, timeout=60).stdout

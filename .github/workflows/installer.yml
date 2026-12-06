@@ -2,7 +2,7 @@ name: Magic Trick Installer
 on:
   workflow_dispatch:
   push:
-    paths: ['installer/**', '.github/workflows/installer.yml']
+    paths: ['installer/**', 'mcu/tools/prepare_cheats.py', '.github/workflows/installer.yml']
 permissions:
   contents: read
 jobs:
@@ -31,7 +31,7 @@ jobs:
         run: brew install cmake pkg-config
       - run: python prepare_programmer.py
       - run: python app.py --self-test
-      - run: python -m PyInstaller --noconfirm --onedir --windowed --name Magic-Trick-Installer --collect-all esptool --collect-all imageio_ffmpeg --add-data "programmer:programmer" --add-data "firmware:firmware" --add-data "assets:assets" app.py
+      - run: python -m PyInstaller --noconfirm --onedir --windowed --name Magic-Trick-Installer --collect-all esptool --collect-all imageio_ffmpeg --paths ../mcu/tools --hidden-import prepare_cheats --add-data "programmer:programmer" --add-data "firmware:firmware" --add-data "assets:assets" app.py
       - name: Test packaged app
         shell: bash
         run: |

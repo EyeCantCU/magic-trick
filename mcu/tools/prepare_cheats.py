@@ -240,8 +240,11 @@ def nes_codes(rom, text):
     return [(address, *item) for address, item in sorted(result.items())]
 
 def parse_cht(path):
+    return parse_cht_text(path.read_text(encoding='utf-8-sig', errors='replace'))
+
+def parse_cht_text(text):
     entries = {}
-    for line in path.read_text(encoding='utf-8-sig', errors='replace').splitlines():
+    for line in text.splitlines():
         m = re.match(r'\s*cheat(\d+)_(desc|code)\s*=\s*"(.*)"\s*$', line)
         if m:
             entries.setdefault(int(m[1]), {})[m[2]] = m[3].replace('\\"', '"')
@@ -293,68 +296,110 @@ def encode(rom, entries, gamegear=False, nes=False):
     payload = names + body
     return HEADER.pack(b'CMCH', 3 if nes else 2 if gamegear else 1, len(rom), zlib.crc32(rom), len(entries), len(body)//PATCH.size, zlib.crc32(payload), 0) + payload
 
-def prepare(rom_root, database, output):
-    index, loose = {}, {}
-    for system, directory in [('GB', 'Nintendo - Game Boy'), ('GBC', 'Nintendo - Game Boy Color'), ('GG', 'Sega - Game Gear'),
-                              ('NES', 'Nintendo - Nintendo Entertainment System')]:
-        # NES: most Game Genie codes are in the plain "<game> (<region>).cht" files, mixed with RAM
-        # codes (rejected per option below); NES Action Replay files are RAM codes the NES core can't
-        # hold. Game Boy: Game Genie (ROM patches) and GameShark / Action Replay (RAM codes) files.
-        # Game Gear: Game Genie and Action Replay (RAM) files.
-        patterns = ['*.cht'] if system == 'NES' else ['* (Game Genie).cht', '* (GameShark).cht', '* (Action Replay).cht']
-        for path in sorted(p for pattern in patterns for p in (database/'cht'/directory).glob(pattern)):
-            if re.search(r'\(Rumbles\)', path.stem, re.I) or (system == 'NES' and re.search(r'\(Action Replay\)', path.stem, re.I)):
+# libretro-database cht folders for each system folder under CHROMAGIC/BACKUPS.
+DIRECTORIES = {'GB': 'Nintendo - Game Boy', 'GBC': 'Nintendo - Game Boy Color', 'GG': 'Sega - Game Gear',
+               'NES': 'Nintendo - Nintendo Entertainment System'}
+ROM_EXTENSIONS = {'GB': '.gb', 'GBC': '.gbc', 'GG': '.gg', 'NES': '.nes'}
+ATTRIBUTION = ('Cheat descriptions and codes adapted from libretro/libretro-database.\nhttps://github.com/libretro/libretro-database\n'
+               'License: Creative Commons Attribution-ShareAlike 4.0 International.\nChanges: exact-title/region matching, code decoding, '
+               'unsupported-code filtering,\nROM-specific physical patch compilation, and binary CMCH format conversion.\n'
+               'All options default off. Changes require relaunching the game.\nCommunity-sourced codes are not all hardware-tested.\n')
+
+def usable_file(system, name):
+    """Whether a cht file in DIRECTORIES[system] holds codes the cores can use.
+    NES: most Game Genie codes are in the plain "<game> (<region>).cht" files, mixed with RAM codes
+    (rejected per option); NES Action Replay files are RAM codes the NES core can't hold. Game Boy:
+    Game Genie (ROM patches) and GameShark / Action Replay (RAM codes) files. Game Gear: Game Genie
+    and Action Replay (RAM) files."""
+    if not name.endswith('.cht') or re.search(r'\(Rumbles\)', name, re.I):
+        return False
+    if system == 'NES':
+        return not re.search(r'\(Action Replay\)', name, re.I)
+    return re.search(r' \((?:Game Genie|GameShark|Action Replay)\)\.cht$', name) is not None
+
+class Matcher:
+    """Exact title/region matching of game file names to cht files: files are (system, cht name, ref)."""
+    def __init__(self, files):
+        self.index, self.loose = {}, {}
+        for system, name, ref in sorted(files, key=lambda f: (f[0], f[1])):
+            if system not in DIRECTORIES or not usable_file(system, name):
                 continue
-            index.setdefault((system, identity(path.stem)), []).append(path)
+            stem = name[:-4]
+            self.index.setdefault((system, identity(stem)), []).append(ref)
             if system == 'NES':
-                key, regions = loose_identity(path.stem)
-                loose.setdefault((system, key), []).append((regions, path))
+                key, regions = loose_identity(stem)
+                self.loose.setdefault((system, key), []).append((regions, ref))
+
+    def sources(self, system, stem):
+        found = self.index.get((system, identity(stem)), [])
+        if not found and system == 'NES':
+            key, regions = loose_identity(stem)
+            found = [ref for r, ref in self.loose.get(('NES', key), []) if r & regions]
+        return found
+
+def check_rom(system, rom):
+    """Raise ValueError if the cores' cheat engines can't patch this ROM."""
+    if system == 'NES':
+        nes_prg(rom)
+    elif len(rom) < (8192 if system == 'GG' else 32768) or len(rom) % (8192 if system == 'GG' else 16384) or len(rom) > 4*1024*1024:
+        raise ValueError('unsupported ROM extent')
+
+def compile_options(system, rom, cheat_texts):
+    """Options [(description, values)] and rejections [(description, reason)] from cht file texts."""
+    gamegear, nes = system == 'GG', system == 'NES'
+    options, rejected, seen = [], [], set()
+    for text in cheat_texts:
+        for e in parse_cht_text(text):
+            try:
+                if LIVE_TOGGLE.search(e['desc']):
+                    raise ValueError('requires live toggling/input; restart-only unsupported')
+                code = e['code']
+                if nes: values = nes_codes(rom, code)
+                elif gamegear: values = gg_ar_codes(code) if is_gg_action_replay(code) else gg_codes(rom, code)
+                else: values = gs_codes(code) if is_gameshark(code) else patches(rom, code)
+                key = tuple(values)
+                if key in seen:
+                    continue
+                if len(options) == MAX_ENTRIES:
+                    raise ValueError('entry limit reached')
+                seen.add(key); options.append((e['desc'], values))
+            except ValueError as exc:
+                rejected.append((e['desc'], str(exc)))
+    return options, rejected
+
+def build_pack(system, rom, cheat_texts):
+    """(pack bytes or None when no option is usable, option count, rejections) for one ROM."""
+    check_rom(system, rom)
+    options, rejected = compile_options(system, rom, cheat_texts)
+    data = encode(rom, options, gamegear=system == 'GG', nes=system == 'NES') if options else None
+    return data, len(options), rejected
+
+def prepare(rom_root, database, output):
+    matcher = Matcher((system, path.name, path) for system, directory in DIRECTORIES.items()
+                      for path in (database/'cht'/directory).glob('*.cht'))
     report = {'matched_games': [], 'unmatched_games': [], 'rejected': [], 'pack_count': 0, 'cheat_count': 0}
     for path in sorted(rom_root.rglob('*')):
         if not path.is_file() or path.suffix.lower() not in ('.gb', '.gbc', '.gg', '.nes') or path.name.startswith('.'):
             continue
         relative = path.relative_to(rom_root)
-        if relative.parts[0] not in ('GB', 'GBC', 'GG', 'NES') or path.name.startswith('[BIOS]'):
+        if relative.parts[0] not in DIRECTORIES or path.name.startswith('[BIOS]'):
             continue
-        sources = index.get((relative.parts[0], identity(path.stem)), [])
-        if not sources and relative.parts[0] == 'NES':
-            key, regions = loose_identity(path.stem)
-            sources = [p for r, p in loose.get(('NES', key), []) if r & regions]
+        system = relative.parts[0]
+        sources = matcher.sources(system, path.stem)
         if not sources:
             report['unmatched_games'].append(str(relative)); continue
         rom = path.read_bytes()
-        gamegear=relative.parts[0]=='GG'
-        nes=relative.parts[0]=='NES'
-        if nes:
-            try: nes_prg(rom)
-            except ValueError as exc:
-                report['rejected'].append({'game':str(relative), 'reason':str(exc)}); continue
-        elif len(rom) < (8192 if gamegear else 32768) or len(rom) % (8192 if gamegear else 16384) or len(rom) > 4*1024*1024:
-            report['rejected'].append({'game':str(relative), 'reason':'unsupported ROM extent'}); continue
-        options, seen = [], set()
-        for source in sources:
-            for e in parse_cht(source):
-                try:
-                    if LIVE_TOGGLE.search(e['desc']):
-                        raise ValueError('requires live toggling/input; restart-only unsupported')
-                    code = e['code']
-                    if nes: values = nes_codes(rom, code)
-                    elif gamegear: values = gg_ar_codes(code) if is_gg_action_replay(code) else gg_codes(rom, code)
-                    else: values = gs_codes(code) if is_gameshark(code) else patches(rom, code)
-                    key = tuple(values)
-                    if key in seen:
-                        continue
-                    if len(options) == MAX_ENTRIES:
-                        raise ValueError('entry limit reached')
-                    seen.add(key); options.append((e['desc'], values))
-                except ValueError as exc:
-                    report['rejected'].append({'game':str(relative),'description':e['desc'],'reason':str(exc)})
-        if options:
+        try:
+            data, count, rejected = build_pack(system, rom, [p.read_text(encoding='utf-8-sig', errors='replace') for p in sources])
+        except ValueError as exc:
+            report['rejected'].append({'game':str(relative), 'reason':str(exc)}); continue
+        report['rejected'] += [{'game':str(relative),'description':d,'reason':r} for d, r in rejected]
+        if data:
             target = output/relative.parent/(relative.name+'.cmc')
             target.parent.mkdir(parents=True, exist_ok=True)
-            data = encode(rom, options, gamegear=gamegear, nes=nes); target.write_bytes(data)
-            report['pack_count'] += 1; report['cheat_count'] += len(options)
-            report['matched_games'].append({'game':str(relative), 'rom_sha256':hashlib.sha256(rom).hexdigest(), 'pack_sha256':hashlib.sha256(data).hexdigest(), 'options':len(options), 'sources':[str(p.relative_to(database)) for p in sources]})
+            target.write_bytes(data)
+            report['pack_count'] += 1; report['cheat_count'] += count
+            report['matched_games'].append({'game':str(relative), 'rom_sha256':hashlib.sha256(rom).hexdigest(), 'pack_sha256':hashlib.sha256(data).hexdigest(), 'options':count, 'sources':[str(p.relative_to(database)) for p in sources]})
     return report
 
 def main():
@@ -368,7 +413,7 @@ def main():
     a.report.parent.mkdir(parents=True, exist_ok=True)
     a.report.write_text(json.dumps(report, indent=2)+'\n')
     (a.output/'LICENSE.txt').write_bytes((a.database/'LICENSE').read_bytes())
-    (a.output/'ATTRIBUTION.txt').write_text('Cheat descriptions and codes adapted from libretro/libretro-database.\nhttps://github.com/libretro/libretro-database\nLicense: Creative Commons Attribution-ShareAlike 4.0 International.\nChanges: exact-title/region matching, code decoding, unsupported-code filtering,\nROM-specific physical patch compilation, and binary CMCH format conversion.\nAll options default off. Changes require relaunching the game.\nCommunity-sourced codes are not all hardware-tested.\n')
+    (a.output/'ATTRIBUTION.txt').write_text(ATTRIBUTION)
     print(json.dumps({k:report[k] for k in ['pack_count','cheat_count']}))
 
 if __name__ == '__main__':

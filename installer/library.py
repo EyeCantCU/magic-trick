@@ -17,7 +17,7 @@ import urllib.request, zipfile, zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-GAMES, ART, VIDEO = 'CHROMAGIC/BACKUPS', 'CHROMAGIC/ART', 'CHROMAGIC/VIDEO'
+GAMES, ART, VIDEO, CHEATS = 'CHROMAGIC/BACKUPS', 'CHROMAGIC/ART', 'CHROMAGIC/VIDEO', 'CHROMAGIC/CHEATS'
 EXTENSIONS = {'.gb': 'GB', '.gbc': 'GBC', '.gg': 'GG', '.sms': 'SMS', '.nes': 'NES', '.lnx': 'LYNX', '.lyx': 'LYNX'}
 SYSTEM_NAMES = {'GB': 'Game Boy', 'GBC': 'Game Boy Color', 'GG': 'Game Gear', 'SMS': 'Master System', 'NES': 'NES', 'LYNX': 'Lynx'}
 VIDEO_EXTENSIONS = {'.mp4', '.mkv', '.webm', '.mov', '.avi', '.m4v'}
@@ -647,8 +647,9 @@ def letter_folder(target, system_folder, name):
     return ranges[0][2] if first < ranges[0][0] else ranges[-1][2]
 
 
-def add_games(target, sources, log=print):
-    """Copy game files into CHROMAGIC/BACKUPS/<system>/. Games already on the card (same name) are skipped."""
+def add_games(target, sources, log=print, cheats=True):
+    """Copy game files into CHROMAGIC/BACKUPS/<system>/. Games already on the card (same name) are skipped.
+    With cheats, new games that have cheats in the database get their cheat packs too."""
     emit('step', key='lib_scan')
     games = collect_games(sources)
     if not games:
@@ -670,7 +671,7 @@ def add_games(target, sources, log=print):
     if target.speed and todo:
         log('About %d min to copy %.1f MB over %s.' % (minutes(total, target.speed), total / 1e6, target.name))
     emit('step', key='lib_copy')
-    added, systems = 0, {}
+    added, systems, new = 0, {}, []
     for i, (name, loader, size) in enumerate(todo):
         data = loader()
         system = system_of(name, data)
@@ -681,12 +682,17 @@ def add_games(target, sources, log=print):
         try:
             target.write('%s/%s' % (folder, name), data)
             added += 1; systems[system] = systems.get(system, 0) + 1
+            new.append(('%s/%s' % (folder, name), system, data))
             log('Added %s' % (folder[len(GAMES) + 1:] + '/' + name))
         except FileExistsError:
             skipped += 1
         progress(i + 1, len(todo), 'games')
+    import cheat_packs
+    cheats = cheat_packs.cheats_for_added(target, new, log) if cheats else 0
     by = ', '.join('%d %s' % (n, SYSTEM_NAMES[s]) for s, n in sorted(systems.items()))
     text = 'Added %s.' % plural(added, 'game') + (' (' + by + ')' if by else '')
+    if cheats:
+        text += ' %s cheats ready on the CHEATS screen (press SELECT on a game).' % plural(cheats, 'game has', 'games have')
     if skipped:
         text += (' 1 was already on the card, so it was skipped.' if skipped == 1 else
                  ' %d were already on the card, so they were skipped.' % skipped)
@@ -694,7 +700,7 @@ def add_games(target, sources, log=print):
 
 
 def remove_games(target, paths, log=print):
-    """Delete games (card paths under CHROMAGIC/BACKUPS) with their box art and gameplay clip. Saves and
+    """Delete games (card paths under CHROMAGIC/BACKUPS) with their box art, gameplay clip and cheats. Saves and
     save states sit next to each game and are kept, so a game added again later picks up where it was."""
     for path in paths:
         if not path.startswith(GAMES + '/') or os.path.splitext(path)[1].lower() not in EXTENSIONS:
@@ -710,14 +716,14 @@ def remove_games(target, paths, log=print):
             target.delete(found)
             removed += 1
             log('Removed %s' % found[len(GAMES) + 1:])
-            for folder, suffix in ((ART, '.cma'), (VIDEO, '.cmv')):
+            for folder, suffix in ((ART, '.cma'), (VIDEO, '.cmv'), (CHEATS, '.cmc')):
                 extra = target.find(mirror(found, folder, suffix))
                 if extra:
                     target.delete(extra)
                     media += 1
         progress(i + 1, len(paths), 'games')
     text = 'Removed %s' % plural(removed, 'game')
-    text += (' and %s.' % plural(media, 'box art or clip', 'box art and clips')) if media else '.'
+    text += (' and %s.' % plural(media, 'box art, clip or cheat file', 'box art, clips and cheat files')) if media else '.'
     if missing:
         text += ' %s already gone.' % ('1 was' if missing == 1 else '%d were' % missing)
     return text + ' Their saves and save states are still on the card.'
@@ -1049,12 +1055,12 @@ def add_previews(target, sources, replace=False, log=print, ffmpeg=None):
     return summary
 
 
-OPERATIONS = {'games': add_games, 'covers': get_covers, 'previews': add_previews, 'list': card_games,
-              'remove': remove_games}
+OPERATIONS = {'games': add_games, 'covers': get_covers, 'cheats': None, 'previews': add_previews, 'list': card_games,
+              'remove': remove_games}   # cheats: cheat_packs.get_cheats
 
 
 def main(argv):
-    """app.py --library games|covers|previews|list|remove TARGET [FILES...] [--replace]
+    """app.py --library games|covers|cheats|previews|list|remove TARGET [FILES...] [--replace]
     TARGET: the SD card folder, wifi:ADDRESS:CODE, or usb:PORT. remove takes card paths, as list prints."""
     replace = '--replace' in argv
     args = [a for a in argv if a != '--replace']
@@ -1064,6 +1070,9 @@ def main(argv):
     try:
         if args[0] == 'covers':
             result = get_covers(target, replace)
+        elif args[0] == 'cheats':
+            import cheat_packs
+            result = cheat_packs.get_cheats(target, replace)
         elif args[0] == 'games':
             result = add_games(target, args[2:])
         elif args[0] == 'list':

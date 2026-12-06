@@ -7,6 +7,18 @@ import library
 TOOLS = Path(__file__).resolve().parents[2] / 'mcu' / 'tools'
 
 
+def setUpModule():
+    # ADD GAMES also looks for cheats; these tests never reach the cheat database on GitHub.
+    real = library.fetch
+
+    def offline(url, *args, **kwargs):
+        if 'libretro-database' in url:
+            raise OSError('offline in tests')
+        return real(url, *args, **kwargs)
+    patcher = unittest.mock.patch.object(library, 'fetch', offline)
+    patcher.start(); unittest.addModuleCleanup(patcher.stop)
+
+
 def jpeg(colour=(30, 90, 200), size=(300, 400)):
     from PIL import Image
     out = io.BytesIO(); Image.new('RGB', size, colour).save(out, 'JPEG'); return out.getvalue()
@@ -103,7 +115,7 @@ class Card(unittest.TestCase):
         self.assertTrue((self.card / 'CHROMAGIC/BACKUPS/GB/S-Z/Tetris (World).sav').exists())
         self.assertTrue((self.card / 'CHROMAGIC/BACKUPS/GB/S-Z/Tetris (World).state').exists())
         self.assertTrue((self.card / 'CHROMAGIC/BACKUPS/GG/Sonic.gg').exists())
-        self.assertEqual(result, 'Removed 1 game and 2 box art and clips. 1 was already gone. '
+        self.assertEqual(result, 'Removed 1 game and 2 box art, clips and cheat files. 1 was already gone. '
                                  'Their saves and save states are still on the card.')
 
     def test_remove_refuses_files_that_are_not_games(self):
@@ -337,7 +349,7 @@ class Wifi(unittest.TestCase):
         self.assertNotIn('CHROMAGIC/BACKUPS/GB/mine.gb', FakeChromatic.files)
         self.assertNotIn('CHROMAGIC/ART/GB/mine.gb.cma', FakeChromatic.files)
         self.assertIn('CHROMAGIC/BACKUPS/GB/mine.sav', FakeChromatic.files)
-        self.assertIn('Removed 1 game and 1 box art or clip.', result)
+        self.assertIn('Removed 1 game and 1 box art, clip or cheat file.', result)
 
     def test_remove_over_wifi_on_older_firmware(self):
         FakeChromatic.can_delete = False

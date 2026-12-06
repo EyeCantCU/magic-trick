@@ -44,7 +44,9 @@ For Game Boy, six- and nine-digit Game Genie ROM codes are supported. Grouped co
 
 ## Install data
 
-After building packs below, copy the generated **CHEATS** folder into the SD card's existing **CHROMAGIC** folder. Keep the matching directory tree, for example:
+The easy way: the installer's SD card library. **GET CHEATS** builds a pack for every GB, GBC, GG and NES game on the card that the database lists, with the same converter as below (`installer/cheat_packs.py` calls `mcu/tools/prepare_cheats.py`), and **ADD GAMES** builds packs for the games it adds. The installer bundles only the list of cht file names at the database revision below (`installer/assets/cheat_files.json`; `python cheat_packs.py --make-index` rebuilds it), matches games to it with the same exact rules, downloads just the matching cht files and the license from GitHub, and writes `LICENSE.txt` and `ATTRIBUTION.txt` to `CHROMAGIC/CHEATS`. Only matched games are read from the card. Existing packs are kept unless REPLACE is ticked. A pack is written only when every cht file for the game downloaded.
+
+To do it by hand: after building packs below, copy the generated **CHEATS** folder into the SD card's existing **CHROMAGIC** folder. Keep the matching directory tree, for example:
 
 ```
 CHROMAGIC/BACKUPS/GB/S-Z/Super Mario Land (World).gb

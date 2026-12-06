@@ -71,10 +71,12 @@ for the next launch. The cheat menu has a matching lamp-and-wordmark header.
 Choices are remembered and take effect the next time the game starts, including
 automatic startup. All options default off; the original ROM files are unchanged.
 
-Generate `CHROMAGIC/CHEATS` data for your own games using the preparation tool.
-No cheat database or prebuilt library pack is bundled in this repository. Unsupported games show a clear
-no-cheats message. GameShark/Pro Action Replay and live toggling are not part of
-this MCU-only release. See [coverage, installation and limitations](docs/cheats.md).
+The installer's SD card library adds the cheat packs: **GET CHEATS** makes one for every game on the card
+that has cheats in the [libretro cheat database](https://github.com/libretro/libretro-database), and
+**ADD GAMES** does the same for each game it adds. Packs are made on your computer from your own ROMs;
+the installer downloads only the cheat lists it needs. You can also build them yourself with the
+preparation tool. Unsupported games show a clear no-cheats message; live toggling isn't supported.
+See [coverage, installation and limitations](docs/cheats.md).
 
 ## Recent games
 
