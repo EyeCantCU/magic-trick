@@ -631,11 +631,43 @@ class Reconnect(unittest.TestCase):
     def test_other_mcu_write_failures_retry_without_waiting(self):
         calls = []
         def tool(port, args):
-            calls.append(port)
+            calls.append((port, list(args)))
             if len(calls) == 1: raise ValueError('The MCU tool failed: Serial data stream stopped')
         with patch.object(core, 'run_tool', side_effect=tool), patch.object(core, 'wait_for_device') as wait:
             self.assertEqual(core.write_and_verify('/dev/old', 0x8000, 'x.bin', lambda *a: None, lambda s: None), '/dev/old')
             wait.assert_not_called()
+        self.assertTrue(all('--no-stub' not in args for _, args in calls))
+
+    def test_md5_mismatch_retries_without_stub(self):
+        for err in ('The MCU tool failed: A fatal error occurred: MD5 of file does not match data in flash!',
+                    'The MCU tool failed: A fatal error occurred: Verify failed.'):
+            calls, logs = [], []
+            def tool(port, args, err=err):
+                calls.append(list(args))
+                if len(calls) == 1: raise ValueError(err)
+            with patch.object(core, 'run_tool', side_effect=tool), patch.object(core, 'wait_for_device') as wait:
+                self.assertEqual(core.write_and_verify('/dev/ttyACM0', 0x260000, 'mcu.bin', logs.append, lambda s: None),
+                                 '/dev/ttyACM0')
+                wait.assert_not_called()
+            self.assertNotIn('--no-stub', calls[0])
+            self.assertEqual(calls[1][0], '--no-stub')
+            self.assertEqual(calls[2][0], 'verify_flash')
+            self.assertTrue(any('without the flasher stub' in line for line in logs))
+
+    def test_no_stub_fallback_persists_for_remaining_attempts(self):
+        calls = []
+        def tool(port, args):
+            calls.append(list(args))
+            if len(calls) == 1:
+                raise ValueError('The MCU tool failed: A fatal error occurred: MD5 of file does not match data in flash!')
+            if len(calls) == 2:
+                raise ValueError('The MCU tool failed: Serial data stream stopped')
+        with patch.object(core, 'run_tool', side_effect=tool), patch.object(core, 'wait_for_device'):
+            core.write_and_verify('/dev/ttyACM0', 0x260000, 'mcu.bin', lambda *a: None, lambda s: None)
+        self.assertNotIn('--no-stub', calls[0])
+        self.assertEqual(calls[1][0], '--no-stub')
+        self.assertEqual(calls[2][0], '--no-stub')
+        self.assertEqual(calls[3][0], 'verify_flash')
 
 class LinuxPortAccess(unittest.TestCase):
     def test_unreadable_port_gets_a_clear_message_on_linux(self):

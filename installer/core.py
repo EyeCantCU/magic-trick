@@ -419,23 +419,32 @@ def read_flash_session(port, offset, size, out, chunk=READ_CHUNK, attempts=READ_
 
 
 PORT_GONE = ("doesn't exist", 'No such file or directory', 'could not open port')
+FLASH_MISMATCH = ('MD5 of file does not match', 'Verify failed')
 
 
 def write_and_verify(port, offset, path, log=print, sleep=time.sleep):
     """Write and verify one image. A failed attempt is retried: rewriting the same data is safe.
     If the port disappeared (seen right after the FPGA restart: the Chromatic's USB went away again
     about 11 s later), wait for the Chromatic to come back, maybe under a new name, before retrying.
-    Returns the port that worked."""
+    If esptool's RAM flasher stub writes mismatched data (seen on some ESP32-U4WDH units where
+    occasional 32-byte flash writes leave bytes +4..+31 as 0xFF), fall back to --no-stub (the
+    built-in ROM bootloader) for the remaining attempts. Returns the port that worked."""
+    no_stub = False
     for attempt in range(1, TOOL_ATTEMPTS + 1):
         try:
-            run_tool(port, ['--before', 'default_reset', '--after', 'hard_reset', 'write_flash',
+            prefix = ['--no-stub'] if no_stub else []
+            run_tool(port, prefix + ['--before', 'default_reset', '--after', 'hard_reset', 'write_flash',
                             '--flash_mode', 'dio', '--flash_freq', '40m', '--flash_size', '4MB', hex(offset), str(path)])
             run_tool(port, ['verify_flash', hex(offset), str(path)])
             return port
         except ValueError as exc:
             if attempt == TOOL_ATTEMPTS:
                 raise
-            log(f'MCU write at 0x{offset:06x} failed ({exc}); retrying.')
+            if not no_stub and any(text in str(exc) for text in FLASH_MISMATCH):
+                no_stub = True
+                log(f'MCU write at 0x{offset:06x} failed ({exc}); retrying without the flasher stub (slower).')
+            else:
+                log(f'MCU write at 0x{offset:06x} failed ({exc}); retrying.')
             if any(text in str(exc) for text in PORT_GONE):
                 sleep(5)   # let the port finish going away before looking for it again
                 port = wait_for_device(log, sleep)
