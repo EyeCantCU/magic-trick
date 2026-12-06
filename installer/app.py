@@ -257,9 +257,8 @@ class App:
         core.EVENT_HOOK = lambda kind, data: self.events.put(('event', (kind, data)))
 
         self.build_header()
-        self.screen = tk.Frame(self.root, bg=BG)
-        self.screen.pack(fill='both', expand=True, padx=28, pady=(8, 0))
-        self.build_footer()
+        self.build_footer()   # packed before the screen so a short window squeezes the screen, not the footer
+        self.build_scroller()
         self.show_home()
         self.root.protocol('WM_DELETE_WINDOW', self.close)
         self.root.after(100, self.poll)
@@ -299,9 +298,70 @@ class App:
         copy = self.label(bar, 'Copy log', self.f_small, MUTED, cursor='hand2'); copy.pack(side='right')
         on_click(copy, lambda e: self.copy_log())
 
+    def build_scroller(self):
+        """self.screen sits in a canvas that scrolls when the window is shorter than the screen's content.
+        The canvas asks for the content's size, so fit_window still grows the window to fit; when the
+        window is taller, the screen is stretched to fill it, as before (logs and lists expand)."""
+        holder = tk.Frame(self.root, bg=BG)
+        holder.pack(fill='both', expand=True, padx=28, pady=(8, 0))
+        self.scroller = tk.Canvas(holder, bg=BG, highlightthickness=0, borderwidth=0, yscrollincrement=16)
+        self.scroll_bar = tk.Scrollbar(holder, orient='vertical', command=self.scroller.yview)
+        self.scroller.configure(yscrollcommand=self.scroll_bar.set)
+        self.scroller.pack(side='left', fill='both', expand=True)
+        self.screen = tk.Frame(self.scroller, bg=BG)
+        self.screen_item = self.scroller.create_window(0, 0, window=self.screen, anchor='nw')
+        self.scroll_shown = False
+        self.screen.bind('<Configure>', lambda e: self.layout_screen())
+        self.scroller.bind('<Configure>', lambda e: self.layout_screen())
+        self.root.bind_all('<MouseWheel>', self.wheel, add='+')
+        self.root.bind_all('<Button-4>', self.wheel, add='+')   # Linux (X11) wheel
+        self.root.bind_all('<Button-5>', self.wheel, add='+')
+
+    def layout_screen(self):
+        need_w, need_h = self.screen.winfo_reqwidth(), self.screen.winfo_reqheight()
+        if getattr(self, 'scroller_asks', None) != (need_w, need_h):
+            self.scroller_asks = (need_w, need_h)
+            self.scroller.configure(width=need_w, height=need_h)
+        view_w, view_h = self.scroller.winfo_width(), self.scroller.winfo_height()
+        if view_w <= 1:   # not drawn yet
+            return
+        state = (need_w, need_h, view_w, view_h)
+        if state == getattr(self, 'screen_layout', None):
+            return
+        self.screen_layout = state
+        self.scroller.itemconfigure(self.screen_item, width=view_w, height=max(need_h, view_h))
+        self.scroller.configure(scrollregion=(0, 0, view_w, max(need_h, view_h)))
+        overflow = need_h > view_h + 1
+        if overflow != self.scroll_shown:
+            self.scroll_shown = overflow
+            if overflow:
+                self.scroll_bar.pack(side='right', fill='y', padx=(6, 0), before=self.scroller)
+            else:
+                self.scroll_bar.pack_forget()
+                self.scroller.yview_moveto(0)
+
+    def wheel(self, event):
+        """Scroll the screen with the mouse wheel or trackpad, unless the pointer is over something that
+        scrolls by itself (a log or list) or in another window."""
+        if not self.scroll_shown:
+            return
+        widget = event.widget
+        if not isinstance(widget, tk.Misc) or widget.winfo_toplevel() is not self.root:
+            return
+        if widget.winfo_class() in ('Text', 'Listbox', 'Entry', 'Treeview'):
+            return
+        if getattr(event, 'num', None) in (4, 5):
+            step = -3 if event.num == 4 else 3
+        elif sys.platform == 'darwin':   # small deltas, several per notch or trackpad swipe
+            step = -event.delta
+        else:   # Windows: 120 per notch
+            step = -3 * (event.delta // 120 or (1 if event.delta > 0 else -1))
+        self.scroller.yview_scroll(step, 'units')
+
     def clear(self):
         for child in self.screen.winfo_children():
             child.destroy()
+        self.scroller.yview_moveto(0)
 
     # ---------- home ----------
     def show_home(self):
@@ -647,6 +707,8 @@ class App:
 
     def fit_window(self):
         """Grow the window to fit its content (high-DPI Windows needs more room), within the screen."""
+        self.root.update_idletasks()
+        self.layout_screen()   # the scroller asks for the new screen's size
         self.root.update_idletasks()
         want_w = max(self.root.winfo_width(), self.root.winfo_reqwidth())
         want_h = max(self.root.winfo_height(), self.root.winfo_reqheight())
@@ -2148,6 +2210,7 @@ class App:
         # Always come back: an error while handling one event must not leave the screen frozen for good.
         try:
             self.poll_events()
+            self.layout_screen()   # a new or changed screen may need the scroll bar (its frame gets no event)
         finally:
             self.root.after(100, self.poll)
 
