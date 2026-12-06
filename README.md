@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://ryansag.com/magic-trick/">Website</a> ·
-  <a href="https://github.com/agentichunter-blip/magic-trick/releases/tag/v1.0.0-beta.27">Download</a> ·
+  <a href="https://github.com/agentichunter-blip/magic-trick/releases/tag/v1.0.0-beta.28">Download</a> ·
   <a href="https://x.com/ryansagdotcom">X</a> ·
   <a href="https://www.youtube.com/@RyanSag">YouTube</a> ·
   <a href="https://ko-fi.com/ryansag">Support my work</a>
@@ -47,7 +47,7 @@ ChroMagic's cartridge backup and save features remain available. The game librar
 
 ## Install
 
-Download **[Magic Trick Installer 1.0.0-beta.27](https://github.com/agentichunter-blip/magic-trick/releases/tag/v1.0.0-beta.27)** for Mac, Windows or Linux. Firmware is bundled, so no internet connection is needed. It installs from stock 4.2/4.5/4.6, ChroMagic 1.0.1 or art-series firmware, updates an earlier 1.0 install, and can **uninstall** back to ChroMagic. It always makes and verifies a private MCU backup first. Read the [installer guide](installer/README.md) and the [recovery guide](docs/recovery.md) before you start. **Beta firmware, installed at your own risk.**
+Download **[Magic Trick Installer 1.0.0-beta.28](https://github.com/agentichunter-blip/magic-trick/releases/tag/v1.0.0-beta.28)** for Mac, Windows or Linux. Firmware is bundled, so no internet connection is needed. It installs from stock 4.2/4.5/4.6, ChroMagic 1.0.1 or art-series firmware, updates an earlier 1.0 install, and can **uninstall** back to ChroMagic. It always makes and verifies a private MCU backup first. Read the [installer guide](installer/README.md) and the [recovery guide](docs/recovery.md) before you start. **Beta firmware, installed at your own risk.**
 
 - **Updates take 5 to 20 minutes,** depending on how many FPGA cores change. An update from 1.0.0-beta.26 writes the MCU firmware and the Game Boy and Game Gear cores (GameShark / Action Replay) and takes about 20 minutes. An update from 1.0.0-beta.18 to 1.0.0-beta.23 writes the MCU firmware and the NES core (PAL support from 1.0.0-beta.21, UNROM 512 and Action 53 from 1.0.0-beta.24) and takes about 12 minutes. An update from 1.0.0-beta.17 writes only the MCU firmware and takes about 10 minutes. An update from 1.0.0-beta.13 to 1.0.0-beta.16 writes the MCU firmware, the Game Gear core (now with Master System) and the new NES core, and rewrites the Game Boy core along the way; it takes about 20 minutes. The NES core goes in the flash slot at `0x300000`. FPGA writes often need several attempts; the installer restarts the FPGA, retries and verifies every write on its own.
 - **Going back:** ModRetro's updater and ChroMagician can't reflash the FPGA of a device running Magic Trick 1.0. Use **Uninstall** in the Magic Trick installer first. After that, ModRetro's updater works normally.
