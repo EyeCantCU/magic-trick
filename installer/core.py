@@ -374,8 +374,9 @@ def read_flash_session(port, offset, size, out, chunk=READ_CHUNK, attempts=READ_
     esp, data, pos, end = None, bytearray(), offset, offset + size
 
     def connect():
+        # run_stub() attaches the ESP32-U4WDH embedded flash using its eFuse SPI pad config;
+        # calling flash_spi_attach(0) afterwards overrides those pads and can hang read_flash.
         e = detect_chip(port, baud, 'default_reset').run_stub()
-        e.flash_spi_attach(0)
         e.flash_set_parameters(0x400000)
         return e
 
